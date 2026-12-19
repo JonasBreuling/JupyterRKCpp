@@ -123,9 +123,15 @@ This is~\eqref{eq:mass} with the block matrix $\operatorname{diag}(\one,\M)$, bu
 
 \begin{example}[Harmonic oscillator]\label{ex:osc}
 A mass $m$ on a spring with stiffness $\kappa$: $\dot q=u$, $m\dot u=-\kappa q$, i.e.\ $\M=m$, $\hh=-\kappa q$ in~\eqref{eq:mech}.
+Dividing the second equation by $\kappa$ gives the equivalent form
+\[
+\underbrace{\begin{pmatrix}1&0\\0&m/\kappa\end{pmatrix}}_{\M}\begin{pmatrix}\dot q\\\dot u\end{pmatrix}=\begin{pmatrix}u\\-q\end{pmatrix}.
+\]
+For a very stiff spring, $\kappa\to\infty$, the mass matrix becomes singular and the second row turns into the \emph{algebraic} equation $0=q$: the spring has become a rigid constraint. An equation without a derivative cannot be solved for $\xd$, so~\eqref{eq:linsolve} breaks down. Such differential-algebraic equations (DAEs) are the subject of the next paragraph.
 \end{example}
+\mnote{For large but finite $\kappa$ the frequency $\omega=\sqrt{\kappa/m}$ is large and the problem is stiff (Section~\ref{sec:stiff}).}
 
-\paragraph{Constrained mechanical systems.} If the motion is restricted by constraints $\g(t,\q)=\bm0$ with $\W(t,\q)^{\mathrm T}=\partial\g/\partial\q$ of full rank, unknown constraint forces $\W\bm\lambda$ appear:
+\paragraph{Constrained mechanical systems.} If, as in the limit $\kappa\to\infty$ above, the motion is restricted by constraints $\g(t,\q)=\bm0$ with $\W(t,\q)^{\mathrm T}=\partial\g/\partial\q$ of full rank, unknown constraint forces $\W\bm\lambda$ appear:
 \begin{equation}\label{eq:dae}
   \dot\q=\uu\,,\qquad \M(t,\q)\,\dot\uu=\hh(t,\q,\uu)+\W(t,\q)\,\bm\lambda\,,\qquad \bm0=\g(t,\q)\,.
 \end{equation}
