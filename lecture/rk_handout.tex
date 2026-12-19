@@ -26,7 +26,7 @@
 \newcommand{\x}{\bm{x}}
 \newcommand{\xd}{\dot{\bm{x}}}
 \newcommand{\f}{\bm{f}}
-\newcommand{\hh}{\bm{h}}
+\newcommand{\hh}{\bm{k}}
 \newcommand{\M}{\bm{M}}
 \newcommand{\X}{\bm{X}}
 \newcommand{\Xd}{\dot{\bm{X}}}
@@ -102,7 +102,6 @@ with a regular mass matrix $\M$. They are of the form~\eqref{eq:ode} with $\f(t,
 \begin{equation}\label{eq:linsolve}
   \text{evaluate }\M(t,\x)\text{ and }\hh(t,\x)\,,\qquad\text{solve }\M(t,\x)\,\f=\hh(t,\x)\text{ for }\f\,.
 \end{equation}
-\mnote{The step size $h$ and the right-hand side $\hh(t,\x)$ share a letter; the arguments tell them apart.}
 The factorization to use depends on $\M$:
 \begin{center}\small
 \begin{tabular}{@{}p{3.4cm}p{5.6cm}l@{}}
@@ -123,7 +122,7 @@ This is~\eqref{eq:mass} with the block matrix $\operatorname{diag}(\one,\M)$, bu
 \mnote{In code: $\q$ and $\uu$ are the first and second half of $\x$ (\texttt{x.head(nq)}, \texttt{x.tail(nq)}).}
 
 \begin{example}[Harmonic oscillator]\label{ex:osc}
-A mass $m$ on a spring with stiffness $k$: $\dot q=u$, $m\dot u=-kq$, i.e.\ $\M=m$, $\hh=-kq$ in~\eqref{eq:mech}.
+A mass $m$ on a spring with stiffness $\kappa$: $\dot q=u$, $m\dot u=-\kappa q$, i.e.\ $\M=m$, $\hh=-\kappa q$ in~\eqref{eq:mech}.
 \end{example}
 
 \paragraph{Constrained mechanical systems.} If the motion is restricted by constraints $\g(t,\q)=\bm0$ with $\W(t,\q)^{\mathrm T}=\partial\g/\partial\q$ of full rank, unknown constraint forces $\W\bm\lambda$ appear:
@@ -405,7 +404,7 @@ $\dot x=\lambda x$, $x(0)=x_0$: $x(t)=x_0e^{\lambda t}$. Explicit Euler gives ex
 \end{benchmark}
 
 \begin{benchmark}[Harmonic oscillator, Example~\ref{ex:osc}]
-With $\omega=\sqrt{k/m}$, $q(t)=q_0\cos\omega t+\frac{u_0}{\omega}\sin\omega t$, $u(t)=-q_0\omega\sin\omega t+u_0\cos\omega t$. The energy $\frac12mu^2+\frac12kq^2$ is constant, the numerical one is not. Used with $m=1$, $k=4$ (Euler) and $m=k=1$, $\x_0=(1,0)$ on $[0,10]$ (convergence study, benchmarks).
+With $\omega=\sqrt{\kappa/m}$, $q(t)=q_0\cos\omega t+\frac{u_0}{\omega}\sin\omega t$, $u(t)=-q_0\omega\sin\omega t+u_0\cos\omega t$. The energy $\frac12mu^2+\frac12\kappa q^2$ is constant, the numerical one is not. Used with $m=1$, $\kappa=4$ (Euler) and $m=\kappa=1$, $\x_0=(1,0)$ on $[0,10]$ (convergence study, benchmarks).
 \end{benchmark}
 
 \begin{benchmark}[A nonlinear scalar problem]
@@ -505,7 +504,7 @@ The motion is chaotic, but the energy $E=\frac12\uu^{\mathrm T}\M(\q)\uu-(m_1+m_
 \toprule
 problem & interval & \multicolumn{2}{c}{\texttt{ode23}} & \multicolumn{2}{c}{\texttt{ode45}}\\
  & & \#$\f$ (acc./rej.) & error & \#$\f$ (acc./rej.) & error\\\midrule
-oscillator, $m=k=1$ & $[0,10]$ & 738 (245/0) & $2.5\cdot10^{-5}$ & 231 (38/0) & $4.4\cdot10^{-6}$\\
+oscillator, $m=\kappa=1$ & $[0,10]$ & 738 (245/0) & $2.5\cdot10^{-5}$ & 231 (38/0) & $4.4\cdot10^{-6}$\\
 $\dot x=-tx^2$ & $[0,5]$ & 237 (75/3) & $1.9\cdot10^{-6}$ & 135 (20/2) & $5.5\cdot10^{-7}$\\
 Prothero--Robinson, $\lambda=-10$ & $[0,10]$ & 885 (287/7) & $6.0\cdot10^{-6}$ & 897 (144/5) & $4.3\cdot10^{-7}$\\
 Prothero--Robinson, $\lambda=-1000$ & $[0,10]$ & 17169 (4018/1704) & $1.5\cdot10^{-7}$ & 19623 (3256/14) & $9.1\cdot10^{-7}$\\
