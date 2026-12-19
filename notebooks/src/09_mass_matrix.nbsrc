@@ -1,5 +1,5 @@
 %% md
-# 09 Linearly implicit systems $M(t, x)\,\dot x = f(t, x)$
+# 09 Linearly implicit systems $M(t, x)\,\dot x = h(t, x)$
 
 **Time:** about 1.5 hours. **Day 3, afternoon.**
 
@@ -16,12 +16,13 @@
 %% md
 ## 1. One linear solve per evaluation
 
-Mechanical systems come as $M(t, q)\,\dot u = f(t, q, u)$ with $\dot q = u$. With $x = (q, u)$ this is
+Mechanical systems come as $M(t, q)\,\dot u = h(t, q, u)$ with $\dot q = u$. With $x = (q, u)$ this is
 $$
-M(t, x)\, \dot x = f(t, x), \qquad M(t, x) = \begin{pmatrix} \mathbf 1 & 0 \\ 0 & M(t, q) \end{pmatrix}, \quad f(t, x) = \begin{pmatrix} u \\ f(t, q, u) \end{pmatrix}.
+M(t, x)\, \dot x = h(t, x), \qquad M(t, x) = \begin{pmatrix} \mathbf 1 & 0 \\ 0 & M(t, q) \end{pmatrix}, \quad h(t, x) = \begin{pmatrix} u \\ h(t, q, u) \end{pmatrix}.
 $$
-If $M$ is regular, the explicit Runge-Kutta method sees the ODE $\dot x = M(t, x)^{-1} f(t, x)$: every stage solves
-$M(T_i, X_i)\, \dot X_i = f(T_i, X_i)$. **Never form $M^{-1}$**: solve the system with a factorization.
+If $M$ is regular, the Runge-Kutta method is still written for $\dot x = f(t, x)$, now with $f(t, x) := M(t, x)^{-1} h(t, x)$:
+one evaluation $\dot X_i = f(T_i, X_i)$ means solving the linear system $M(T_i, X_i)\, \dot X_i = h(T_i, X_i)$.
+(The right-hand side $h(t, x)$ and the step size $h$ share the letter; the arguments tell them apart.) **Never form $M^{-1}$**: solve the system with a factorization.
 
 | Situation | Eigen | Cost per evaluation |
 |---|---|---|
@@ -29,11 +30,11 @@ $M(T_i, X_i)\, \dot X_i = f(T_i, X_i)$. **Never form $M^{-1}$**: solve the syste
 | constant symmetric positive definite $M$ | `Eigen::LLT<Mat> llt(M);` once, then `llt.solve(rhs)` | solve $O(n^2)$ |
 | constant sparse SPD $M$ | `Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>>` once | solve $O(\text{nnz})$ |
 
-The wrappers below turn $(M, f)$ into an ordinary `Rhs`, so `ode23`/`ode45` need no change at all.
+The wrappers below turn $(M, h)$ into an ordinary `Rhs` $f$, so `ode23`/`ode45` need no change at all.
 A lambda can keep the factorization alive by capturing a `std::shared_ptr` to it: the factorization is computed once, when the wrapper is created,
 and shared by all copies of the lambda.
 
-**Gap 1.** `linearly_implicit`: solve $M(t, x)\,\dot x = f(t, x)$ with a partially pivoted LU decomposition.
+**Gap 1.** `linearly_implicit`: solve $M(t, x)\,f = h(t, x)$ for $f$ with a partially pivoted LU decomposition.
 **Gap 2.** `linearly_implicit_constant`: use the Cholesky factorization `llt` that was computed once.
 
 %% code
@@ -48,11 +49,11 @@ namespace rk {
 
 using MassMatrix = std::function<Mat(double, const Vec&)>;
 
-// M(t, x) xdot = f(t, x): one LU factorization and solve per evaluation.
-inline Rhs linearly_implicit(MassMatrix M, Rhs f) {
-    return [M, f](double t, const Vec& x) -> Vec {
+// M(t, x) xdot = h(t, x)  ->  f(t, x) = M(t, x)^{-1} h(t, x): one LU factorization and solve per evaluation.
+inline Rhs linearly_implicit(MassMatrix M, Rhs h) {
+    return [M, h](double t, const Vec& x) -> Vec {
         // BEGIN SOLUTION
-        return M(t, x).partialPivLu().solve(f(t, x));
+        return M(t, x).partialPivLu().solve(h(t, x));
         // END SOLUTION
         //S // TODO (gap 1)
         //S return f(t, x);
@@ -60,12 +61,12 @@ inline Rhs linearly_implicit(MassMatrix M, Rhs f) {
 }
 
 // Constant symmetric positive definite M: Cholesky factorization once, only solves afterwards.
-inline Rhs linearly_implicit_constant(const Mat& M, Rhs f) {
+inline Rhs linearly_implicit_constant(const Mat& M, Rhs h) {
     auto llt = std::make_shared<const Eigen::LLT<Mat>>(M);
     if (llt->info() != Eigen::Success) throw std::runtime_error("M is not symmetric positive definite");
-    return [llt, f](double t, const Vec& x) -> Vec {
+    return [llt, h](double t, const Vec& x) -> Vec {
         // BEGIN SOLUTION
-        return llt->solve(f(t, x));
+        return llt->solve(h(t, x));
         // END SOLUTION
         //S // TODO (gap 2)
         //S return f(t, x);
@@ -73,16 +74,79 @@ inline Rhs linearly_implicit_constant(const Mat& M, Rhs f) {
 }
 
 // Constant sparse SPD M: sparse LDL^T factorization once.
-inline Rhs linearly_implicit_sparse(const Eigen::SparseMatrix<double>& M, Rhs f) {
+inline Rhs linearly_implicit_sparse(const Eigen::SparseMatrix<double>& M, Rhs h) {
     auto ldlt = std::make_shared<Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>>>(M);
     if (ldlt->info() != Eigen::Success) throw std::runtime_error("M is not symmetric positive definite");
-    return [ldlt, f](double t, const Vec& x) -> Vec { return ldlt->solve(f(t, x)); };
+    return [ldlt, h](double t, const Vec& x) -> Vec { return ldlt->solve(h(t, x)); };
 }
 
 }  // namespace rk
 
 %% md
-## 2. A vibrating bar (finite elements)
+## 2. A time-dependent mass matrix with a closed-form solution
+
+The smallest test that the linear solve is done at the right time $T_i$: for a parameter $\eta$,
+$$
+\underbrace{\begin{pmatrix} 1 & \eta t \\ 0 & 1 \end{pmatrix}}_{M(t)} \dot x = \underbrace{\begin{pmatrix} -(1 + \eta) x_2 + \sin t \\ 2 \cos t \end{pmatrix}}_{h(t, x)},
+\qquad x(0) = (1, 0),
+\qquad
+x_1(t) = \cos t - 2 \eta t \sin t, \quad x_2(t) = 2 \sin t .
+$$
+$M(t)$ is regular for all $t$ but not symmetric, so the LU wrapper is the right one.
+
+**Gap 3.** $M(t)$ and $h(t, x)$.
+
+%% code
+%%writefile apps/test_09_time_mass.cpp
+#include <cmath>
+#include <iostream>
+#include "rk/check.hpp"
+#include "rk/linearly_implicit.hpp"
+#include "rk/ode.hpp"
+
+using namespace rk;
+using namespace rk::check;
+
+int main() {
+    const double eta = 0.5;
+    // BEGIN SOLUTION
+    MassMatrix M = [eta](double t, const Vec&) -> Mat {
+        Mat m(2, 2);
+        m << 1.0, eta * t,
+             0.0, 1.0;
+        return m;
+    };
+    Rhs h = [eta](double t, const Vec& x) -> Vec {
+        Vec r(2);
+        r << -(1.0 + eta) * x(1) + std::sin(t), 2.0 * std::cos(t);
+        return r;
+    };
+    // END SOLUTION
+    //S // TODO (gap 3): M(t) and h(t, x)
+    //S MassMatrix M = [eta](double, const Vec&) -> Mat { return Mat::Identity(2, 2); };
+    //S Rhs h = [eta](double, const Vec& x) -> Vec { return Vec::Zero(2); };
+    Vec x0(2);
+    x0 << 1.0, 0.0;
+    const double t1 = 10.0;
+    const Vec x_exact = (Vec(2) << std::cos(t1) - 2 * eta * t1 * std::sin(t1), 2 * std::sin(t1)).finished();
+    double previous = 1.0;
+    for (double tol : {1e-4, 1e-6, 1e-8}) {
+        Options opt;
+        opt.rtol = opt.atol = tol;
+        const Solution sol = ode23(linearly_implicit(M, h), 0.0, t1, x0, opt);
+        const double err = (sol.x.back() - x_exact).norm();
+        std::cout << "tol " << tol << ": " << sol.n_accepted << " steps, error " << err << '\n';
+        expect(sol.success && err < 100 * tol && err < previous, "  error of the size of the tolerance");
+        previous = err;
+    }
+    return summary();
+}
+
+%% code
+build("test_09_time_mass") and run("test_09_time_mass")
+
+%% md
+## 3. A vibrating bar (finite elements)
 
 A bar of length 1, fixed at both ends, is cut into $N_e$ linear finite elements of length $\ell = 1/N_e$. The free nodal displacements $q \in \mathbb R^{n}$, $n = N_e - 1$, satisfy
 $$
@@ -97,8 +161,8 @@ q(t) = \Phi \bigl( \cos(\Omega t)\, \Phi^T M q_0 + \Omega^{-1} \sin(\Omega t)\, 
 $$
 Eigen computes $\Phi$ and $\omega_j^2$ with `Eigen::GeneralizedSelfAdjointEigenSolver`.
 
-**Gap 3.** Assemble $M$ and $K$ (the loops over the nodes are prepared).
-**Gap 4.** The block mass matrix $\operatorname{diag}(\mathbf 1, M)$ of the first-order system and its right-hand side $(u, -Kq)$.
+**Gap 4.** Assemble $M$ and $K$ (the loops over the nodes are prepared).
+**Gap 5.** The block mass matrix $\operatorname{diag}(\mathbf 1, M)$ of the first-order system and its right-hand side $h(t, x) = (u, -Kq)$.
 
 The program then solves the same problem three times with `ode45`: LU in every evaluation, Cholesky once, sparse $LDL^T$ once,
 and times them with `<chrono>`.
@@ -132,23 +196,23 @@ int main(int argc, char** argv) {
             K(i, i + 1) = K(i + 1, i) = -1.0 / ell;
         }
         // END SOLUTION
-        //S // TODO (gap 3): diagonal and off-diagonal entries of M and K
+        //S // TODO (gap 4): diagonal and off-diagonal entries of M and K
         //S M(i, i) = 1.0;
     }
 
-    // first-order system x = (q, u):  diag(1, M) xdot = (u, -K q)
+    // first-order system x = (q, u):  diag(1, M) xdot = h(t, x) = (u, -K q)
     // BEGIN SOLUTION
     Mat Mx = Mat::Identity(2 * n, 2 * n);
     Mx.bottomRightCorner(n, n) = M;
-    Rhs f = [K, n](double, const Vec& x) -> Vec {
+    Rhs h = [K, n](double, const Vec& x) -> Vec {
         Vec d(2 * n);
         d << x.tail(n), -K * x.head(n);
         return d;
     };
     // END SOLUTION
-    //S // TODO (gap 4): block mass matrix Mx and right-hand side f
+    //S // TODO (gap 5): block mass matrix Mx and right-hand side h
     //S Mat Mx = Mat::Identity(2 * n, 2 * n);
-    //S Rhs f = [n](double, const Vec& x) -> Vec { return Vec::Zero(2 * n); };
+    //S Rhs h = [n](double, const Vec& x) -> Vec { return Vec::Zero(2 * n); };
 
     // initial value: "plucked" bar, triangle with peak 0.01 at s = 0.3, at rest
     Vec x0 = Vec::Zero(2 * n);
@@ -171,9 +235,9 @@ int main(int argc, char** argv) {
     opt.rtol = opt.atol = 1e-6;
     Eigen::SparseMatrix<double> Mx_sparse = Mx.sparseView();
     struct Variant { std::string name; Rhs rhs; };
-    const std::vector<Variant> variants = {{"LU every evaluation", linearly_implicit([Mx](double, const Vec&) { return Mx; }, f)},
-                                           {"Cholesky once", linearly_implicit_constant(Mx, f)},
-                                           {"sparse LDLT once", linearly_implicit_sparse(Mx_sparse, f)}};
+    const std::vector<Variant> variants = {{"LU every evaluation", linearly_implicit([Mx](double, const Vec&) { return Mx; }, h)},
+                                           {"Cholesky once", linearly_implicit_constant(Mx, h)},
+                                           {"sparse LDLT once", linearly_implicit_sparse(Mx_sparse, h)}};
     for (const Variant& v : variants) {
         const auto start = std::chrono::steady_clock::now();
         const Solution sol = ode45(v.rhs, 0.0, T, x0, opt);
@@ -209,18 +273,18 @@ Try `run("bar_fem", 160)` (more elements): the number of steps grows with the hi
 although the solution does not look any different. The explicit method is limited by **stability** of the fastest mode, not by accuracy:
 the problem becomes (mildly) **stiff**. You will meet this again in notebook 10.
 
-## 3. A configuration-dependent mass matrix: the double pendulum
+## 4. A configuration-dependent mass matrix: the double pendulum
 
 Two point masses $m_1, m_2$ on massless rods $\ell_1, \ell_2$, angles $\varphi_1, \varphi_2$ from the vertical, gravity $g$. With $q = (\varphi_1, \varphi_2)$, $u = \dot q$:
 $$
 M(q) = \begin{pmatrix} (m_1 + m_2)\ell_1^2 & m_2 \ell_1 \ell_2 \cos(\varphi_1 - \varphi_2) \\ m_2 \ell_1 \ell_2 \cos(\varphi_1 - \varphi_2) & m_2 \ell_2^2 \end{pmatrix}, \quad
-f(q, u) = \begin{pmatrix} -m_2 \ell_1 \ell_2 \sin(\varphi_1 - \varphi_2)\, u_2^2 - (m_1 + m_2) g \ell_1 \sin \varphi_1 \\ m_2 \ell_1 \ell_2 \sin(\varphi_1 - \varphi_2)\, u_1^2 - m_2 g \ell_2 \sin\varphi_2 \end{pmatrix} .
+h(q, u) = \begin{pmatrix} -m_2 \ell_1 \ell_2 \sin(\varphi_1 - \varphi_2)\, u_2^2 - (m_1 + m_2) g \ell_1 \sin \varphi_1 \\ m_2 \ell_1 \ell_2 \sin(\varphi_1 - \varphi_2)\, u_1^2 - m_2 g \ell_2 \sin\varphi_2 \end{pmatrix} .
 $$
 The motion is chaotic, so there is no closed-form solution, but the energy
 $E = \tfrac12 u^T M(q) u - (m_1 + m_2) g \ell_1 \cos\varphi_1 - m_2 g \ell_2 \cos\varphi_2$ is conserved: its drift measures the accuracy.
 
-**Gap 5.** The mass matrix $M(t, x) = \operatorname{diag}(\mathbf 1, M(q))$ of the first-order system.
-**Gap 6.** The right-hand side $(u, f(q, u))$.
+**Gap 6.** The mass matrix $M(t, x) = \operatorname{diag}(\mathbf 1, M(q))$ of the first-order system.
+**Gap 7.** The right-hand side $(u, h(q, u))$.
 
 %% code
 %%writefile apps/double_pendulum.cpp
@@ -256,10 +320,10 @@ int main() {
         M.bottomRightCorner(2, 2) = mass(x.head(2));
         return M;
         // END SOLUTION
-        //S // TODO (gap 5)
+        //S // TODO (gap 6)
         //S return Mat::Identity(4, 4);
     };
-    Rhs f = [](double, const Vec& x) -> Vec {
+    Rhs h = [](double, const Vec& x) -> Vec {
         const double s = m2 * l1 * l2 * std::sin(x(0) - x(1));
         Vec d(4);
         // BEGIN SOLUTION
@@ -267,7 +331,7 @@ int main() {
              -s * x(3) * x(3) - (m1 + m2) * g * l1 * std::sin(x(0)),
              s * x(2) * x(2) - m2 * g * l2 * std::sin(x(1));
         // END SOLUTION
-        //S // TODO (gap 6)
+        //S // TODO (gap 7)
         //S d.setZero();
         return d;
     };
@@ -277,7 +341,7 @@ int main() {
     for (double tol : {1e-6, 1e-8, 1e-10}) {
         Options opt;
         opt.rtol = opt.atol = tol;
-        const Solution sol = ode45(linearly_implicit(Mx, f), 0.0, 20.0, x0, opt);
+        const Solution sol = ode45(linearly_implicit(Mx, h), 0.0, 20.0, x0, opt);
         double drift = 0.0;
         for (const Vec& x : sol.x) drift = std::max(drift, std::abs(energy(x) - energy(x0)));
         std::cout << "tol " << tol << ": " << sol.n_accepted << " steps, max energy drift " << drift << '\n';
@@ -299,7 +363,7 @@ if build("double_pendulum") and run("double_pendulum"):
     ax.set_aspect("equal"); ax.legend(); plt.show()
 
 %% md
-## 4. Questions
+## 5. Questions
 
 1. Compare the three timings of the bar for $N_e = 40$ and $N_e = 160$. How do they scale with $n$?
 2. The double pendulum's $M(q)$ is $2 \times 2$. Why is an LU decomposition in every evaluation fine here, and when would it not be?
@@ -309,5 +373,5 @@ if build("double_pendulum") and run("double_pendulum"):
 **Answers.**
 
 1. The number of steps is the same for all three (same `Rhs` mathematically). Dense LU costs $O(n^3)$ per evaluation, Cholesky-once $O(n^2)$, sparse $LDL^T$-once $O(n)$; for $N_e = 160$ the LU variant is by far the slowest, and the sparse variant the fastest. Exact timings depend on the machine.
-2. Factorizing a $2 \times 2$ (or $4 \times 4$) matrix costs a few dozen flops, negligible against the evaluation of $f$. For large configuration-dependent $M(q)$ (flexible multibody systems) the factorization dominates; then exploit sparsity and structure, or reuse factorizations.
+2. Factorizing a $2 \times 2$ (or $4 \times 4$) matrix costs a few dozen flops, negligible against the evaluation of $h$. For large configuration-dependent $M(q)$ (flexible multibody systems) the factorization dominates; then exploit sparsity and structure, or reuse factorizations.
 3. After a few time units the trajectories differ completely (chaos: perturbations grow exponentially). Run it and look at the time where the angles differ by more than 0.1. A reference solution only makes sense on a short interval or for invariants such as the energy.
