@@ -1,0 +1,342 @@
+%% md
+# 03 Butcher tableaus and a generic explicit Runge-Kutta step
+
+**Time:** about 1.5 hours. **Day 2, morning.**
+
+**Goals**
+
+* store a Butcher tableau $(A, b, c)$ in a C++ `struct`,
+* implement **one** generic explicit Runge-Kutta step that works for every explicit tableau,
+* run explicit Euler, Heun and classic RK4 with constant step size.
+
+%% code
+{{BOOTSTRAP}}
+
+%% md
+## 1. Explicit Runge-Kutta methods
+
+For $\dot x = f(t, x)$, an $s$-stage Runge-Kutta method computes the step $t_n \mapsto t_{n+1} = t_n + h$ by the quadrature rule
+$$
+x_{n+1} = x_n + h \sum_{i=1}^s b_i \dot X_i ,
+$$
+with the stage derivatives $\dot X_i = f(T_i, X_i)$ at the nodes $T_i = t_n + c_i h$ and the stage values
+$$
+X_i = x_n + h \sum_{j=1}^{s} a_{ij} \dot X_j .
+$$
+The coefficients are collected in the **Butcher tableau**
+$$
+\begin{array}{c|c} c & A \\ \hline & b^T \end{array}
+$$
+If $A$ is **strictly lower triangular** ($a_{ij} = 0$ for $j \ge i$), the method is **explicit**: $X_i$ only needs $\dot X_1, \dots, \dot X_{i-1}$,
+so the stages can be computed one after another. In particular $X_1 = x_n$ and $\dot X_1 = f(t_n, x_n)$.
+
+Examples (with the consistency conditions $\sum_j a_{ij} = c_i$, $\sum_i b_i = 1$):
+$$
+\text{explicit Euler: }\;
+\begin{array}{c|c} 0 & 0 \\ \hline & 1 \end{array}
+\qquad
+\text{Heun: }\;
+\begin{array}{c|cc} 0 & 0 & 0 \\ 1 & 1 & 0 \\ \hline & \tfrac12 & \tfrac12 \end{array}
+\qquad
+\text{classic RK4: }\;
+\begin{array}{c|cccc} 0 & & & & \\ \tfrac12 & \tfrac12 & & & \\ \tfrac12 & 0 & \tfrac12 & & \\ 1 & 0 & 0 & 1 & \\ \hline & \tfrac16 & \tfrac13 & \tfrac13 & \tfrac16 \end{array}
+$$
+
+## 2. The tableau as a `struct`: `include/rk/tableau.hpp`
+
+A `struct` groups data. Members can have default values (`int p = 0;`) and member functions (`int stages() const`):
+`const` after the parameter list promises that the function does not change the object, so it can be called on a `const ButcherTableau&`.
+
+The struct already has members we only need later: `b_hat` and `p_hat` for the embedded method (notebook 05),
+`fsal` (notebook 06) and `P` for dense output (notebook 08). They stay empty for now.
+
+**Gap 1.** Fill in the tableau of classic RK4 (`A`, `b`, `c`). Euler and Heun are given as examples.
+
+<details><summary>▶ Hint</summary>
+
+`Mat::Zero(4, 4)` starts with all zeros; then set the three nonzero entries `t.A(1, 0)`, `t.A(2, 1)`, `t.A(3, 2)`. Indices start at 0, so $a_{21}$ is `A(1, 0)`.
+Write fractions as `1.0 / 6`, not `1 / 6` (integer division gives 0!).
+</details>
+
+%% code
+%%writefile include/rk/tableau.hpp
+#pragma once
+#include <string>
+#include "rk/types.hpp"
+
+namespace rk {
+
+// Butcher tableau of an explicit Runge-Kutta method
+//   c | A
+//   --+------
+//     | b^T       order p
+//     | b_hat^T   order p_hat (optional embedded method, notebook 05)
+struct ButcherTableau {
+    std::string name;
+    Mat A;              // s x s, strictly lower triangular
+    Vec b;              // weights
+    Vec c;              // nodes
+    int p = 0;          // order of the method with weights b
+    Vec b_hat;          // weights of the embedded method (empty if there is none)
+    int p_hat = 0;      // order of the embedded method
+    bool fsal = false;  // first same as last (notebook 06)
+    Mat P;              // dense output coefficients (notebook 08), empty if none
+
+    int stages() const { return static_cast<int>(b.size()); }
+    bool has_embedded() const { return b_hat.size() > 0; }
+};
+
+inline ButcherTableau explicit_euler() {
+    ButcherTableau t;
+    t.name = "Euler";
+    t.A = Mat::Zero(1, 1);
+    t.b = Vec::Ones(1);
+    t.c = Vec::Zero(1);
+    t.p = 1;
+    return t;
+}
+
+// Heun's method (trapezoidal rule); the explicit Euler method is embedded (used in notebook 05).
+inline ButcherTableau heun() {
+    ButcherTableau t;
+    t.name = "Heun";
+    t.A = Mat::Zero(2, 2);
+    t.A(1, 0) = 1.0;
+    t.b = Vec(2);
+    t.b << 0.5, 0.5;
+    t.c = Vec(2);
+    t.c << 0.0, 1.0;
+    t.p = 2;
+    t.b_hat = Vec(2);
+    t.b_hat << 1.0, 0.0;
+    t.p_hat = 1;
+    return t;
+}
+
+inline ButcherTableau rk4() {
+    ButcherTableau t;
+    t.name = "RK4";
+    // BEGIN SOLUTION
+    t.A = Mat::Zero(4, 4);
+    t.A(1, 0) = 0.5;
+    t.A(2, 1) = 0.5;
+    t.A(3, 2) = 1.0;
+    t.b = Vec(4);
+    t.b << 1.0 / 6, 1.0 / 3, 1.0 / 3, 1.0 / 6;
+    t.c = Vec(4);
+    t.c << 0.0, 0.5, 0.5, 1.0;
+    // END SOLUTION
+    //S // TODO (gap 1): set t.A, t.b and t.c of classic RK4
+    //S t.A = Mat::Zero(4, 4);
+    //S t.b = Vec::Zero(4);
+    //S t.c = Vec::Zero(4);
+    t.p = 4;
+    return t;
+}
+
+}  // namespace rk
+
+%% md
+## 3. The generic step: `include/rk/explicit_rk.hpp`
+
+We store the stage derivatives as the **columns** of an $n \times s$ matrix $K = (\dot X_1, \dots, \dot X_s)$.
+Then the quadrature rule is a single matrix-vector product: $\sum_i b_i \dot X_i = K b$.
+
+`stage_derivatives` gets an optional pointer `const Vec* Xdot1`: if it is not `nullptr`, it is used as the first stage instead of
+evaluating $f(t_n, x_n)$ again (we need this in notebook 06; for now it is always `nullptr`). `*Xdot1` is the vector the pointer points to.
+
+**Gap 2.** Compute the stage value $X_i = x_n + h \sum_{j<i} a_{ij} \dot X_j$ (only $j < i$, the method is explicit).
+**Gap 3.** Compute the stage derivative $\dot X_i = f(T_i, X_i)$ and store it in column `i` of `K`.
+**Gap 4.** The step $x_{n+1} = x_n + h K b$.
+**Gap 5.** In `integrate_fixed`, count the evaluations of $f$: `n_eval` is the cost measure we use for all comparisons.
+
+<details><summary>▶ Hint for gaps 2 and 3</summary>
+
+```cpp
+Vec X = x;
+for (int j = 0; j < i; ++j) X += h * tab.A(i, j) * K.col(j);
+K.col(i) = f(t + tab.c(i) * h, X);
+```
+</details>
+
+%% code
+%%writefile include/rk/explicit_rk.hpp
+#pragma once
+#include <vector>
+#include "rk/tableau.hpp"
+
+namespace rk {
+
+// Stage derivatives Xdot_i = f(T_i, X_i), T_i = t_n + c_i h, X_i = x_n + h sum_{j<i} a_ij Xdot_j,
+// returned as the columns of K (n x s). If Xdot1 != nullptr it is used as the first stage f(t_n, x_n).
+inline Mat stage_derivatives(const Rhs& f, const ButcherTableau& tab, double t, const Vec& x,
+                             double h, const Vec* Xdot1 = nullptr) {
+    const int s = tab.stages();
+    Mat K(x.size(), s);
+    for (int i = 0; i < s; ++i) {
+        if (i == 0 && Xdot1 != nullptr) {
+            K.col(0) = *Xdot1;
+            continue;
+        }
+        // BEGIN SOLUTION
+        Vec X = x;
+        for (int j = 0; j < i; ++j) {
+            X += h * tab.A(i, j) * K.col(j);
+        }
+        K.col(i) = f(t + tab.c(i) * h, X);
+        // END SOLUTION
+        //S // TODO (gap 2): stage value X_i
+        //S Vec X = x;
+        //S // TODO (gap 3): stage derivative Xdot_i = f(T_i, X_i) into column i of K
+        //S K.col(i) = Vec::Zero(x.size());
+    }
+    return K;
+}
+
+// One step x_n -> x_{n+1} = x_n + h sum_i b_i Xdot_i.
+inline Vec rk_step(const Rhs& f, const ButcherTableau& tab, double t, const Vec& x, double h) {
+    const Mat K = stage_derivatives(f, tab, t, x, h);
+    // BEGIN SOLUTION
+    return x + h * K * tab.b;
+    // END SOLUTION
+    //S // TODO (gap 4): return x_{n+1}
+    //S return x;
+}
+
+struct FixedStepResult {
+    std::vector<double> t;
+    std::vector<Vec> x;
+    int n_eval = 0;  // number of evaluations of f
+};
+
+// N steps of constant size h = (t1 - t0) / N.
+inline FixedStepResult integrate_fixed(const Rhs& f, const ButcherTableau& tab, double t0,
+                                       double t1, const Vec& x0, int N) {
+    FixedStepResult res;
+    const double h = (t1 - t0) / N;
+    Vec x = x0;
+    res.t.push_back(t0);
+    res.x.push_back(x);
+    for (int n = 0; n < N; ++n) {
+        x = rk_step(f, tab, t0 + n * h, x, h);
+        res.t.push_back(t0 + (n + 1) * h);  // not t += h: avoids accumulating round-off in t
+        res.x.push_back(x);
+    }
+    // BEGIN SOLUTION
+    res.n_eval = N * tab.stages();
+    // END SOLUTION
+    //S // TODO (gap 5): number of f evaluations of N steps
+    return res;
+}
+
+}  // namespace rk
+
+%% md
+## 4. Check
+
+The test program checks
+
+* the consistency conditions $\sum_j a_{ij} = c_i$ and $\sum_i b_i = 1$ of all three tableaus,
+* one step on the Dahlquist test equation $\dot x = \lambda x$: the method must reproduce the Taylor polynomial of $e^{z}$, $z = h\lambda$,
+  up to order $p$, e.g. $1 + z + z^2/2 + z^3/6 + z^4/24$ for RK4,
+* a non-autonomous problem $\dot x = \cos t$ (tests that you use $T_i = t_n + c_i h$, not $t_n$),
+* the number of $f$ evaluations.
+
+%% code
+%%writefile apps/test_03_fixed_step.cpp
+#include <cmath>
+#include <iostream>
+#include "rk/check.hpp"
+#include "rk/explicit_rk.hpp"
+
+using namespace rk;
+using namespace rk::check;
+
+int main() {
+    for (const ButcherTableau& tab : {explicit_euler(), heun(), rk4()}) {
+        std::cout << tab.name << ":\n";
+        const Vec rowsum = tab.A.rowwise().sum();
+        expect_near((rowsum - tab.c).norm(), 0.0, 1e-15, "sum_j a_ij = c_i");
+        expect_near(tab.b.sum(), 1.0, 1e-15, "sum_i b_i = 1");
+
+        // one step on x' = lambda x: x_1 = R(z) x_0 with the Taylor polynomial of exp(z) up to order p
+        const double lambda = -0.7, h = 0.3, z = h * lambda;
+        Rhs dahlquist = [lambda](double, const Vec& x) -> Vec { return lambda * x; };
+        double R = 0.0, term = 1.0;
+        for (int k = 0; k <= tab.p; ++k) {
+            R += term;
+            term *= z / (k + 1);
+        }
+        const Vec x1 = rk_step(dahlquist, tab, 0.0, Vec::Ones(1), h);
+        expect_near(x1(0), R, 1e-14, "one step on x' = lambda x");
+    }
+
+    // non-autonomous problem x' = cos(t), x(0) = 0, exact x = sin(t)
+    Rhs g = [](double t, const Vec&) -> Vec { return Vec::Constant(1, std::cos(t)); };
+    const FixedStepResult r = integrate_fixed(g, rk4(), 0.0, 1.0, Vec::Zero(1), 10);
+    expect_near(r.x.back()(0), std::sin(1.0), 1e-6, "RK4 on x' = cos t uses the nodes c_i");
+    expect(r.n_eval == 40, "10 RK4 steps cost 40 evaluations of f");
+    return summary();
+}
+
+%% code
+build("test_03_fixed_step") and run("test_03_fixed_step")
+
+%% md
+## 5. Euler, Heun and RK4 on the harmonic oscillator
+
+The app integrates $\dot q = u$, $\dot u = -q$ on $[0, 20]$ with only $N = 40$ steps ($h = 0.5$) and writes one CSV file per method.
+Nothing to fill in here: run it and look at the plot.
+
+%% code
+%%writefile apps/demo_03_methods.cpp
+#include "rk/explicit_rk.hpp"
+#include "rk/io.hpp"
+
+using namespace rk;
+
+int main() {
+    Rhs oscillator = [](double, const Vec& x) -> Vec {
+        Vec xdot(2);
+        xdot << x(1), -x(0);
+        return xdot;
+    };
+    Vec x0(2);
+    x0 << 1.0, 0.0;
+    for (const ButcherTableau& tab : {explicit_euler(), heun(), rk4()}) {
+        const FixedStepResult r = integrate_fixed(oscillator, tab, 0.0, 20.0, x0, 40);
+        write_csv("demo_03_" + tab.name + ".csv", r.t, r.x, {"q", "u"});
+    }
+    return 0;
+}
+
+%% code
+import numpy as np
+import matplotlib.pyplot as plt
+
+if build("demo_03_methods") and run("demo_03_methods"):
+    tt = np.linspace(0, 20, 500)
+    fig, ax = plt.subplots(1, 2, figsize=(12, 4))
+    for name in ["Euler", "Heun", "RK4"]:
+        d = load_csv(f"demo_03_{name}.csv")
+        ax[0].plot(d["t"], d["q"], "o-", ms=3, label=name)
+        ax[1].plot(d["q"], d["u"], "o-", ms=3, label=name)
+    ax[0].plot(tt, np.cos(tt), "k--", label="exact"); ax[0].set_ylim(-3, 3)
+    ax[1].plot(np.cos(tt), -np.sin(tt), "k--"); ax[1].set_xlim(-3, 3); ax[1].set_ylim(-3, 3)
+    ax[0].set_xlabel("t"); ax[0].set_ylabel("q"); ax[0].legend()
+    ax[1].set_xlabel("q"); ax[1].set_ylabel("u"); ax[1].set_aspect("equal")
+    plt.show()
+
+%% md
+## 6. Questions
+
+1. Euler spirals outwards (energy grows, as in notebook 01). What does Heun do, and RK4? Relate this to $|R(i h)|$ for $R(z) = 1 + z + z^2/2$ and the RK4 polynomial.
+2. Heun needs two and RK4 four evaluations of $f$ per step. Is RK4 worth the price here?
+3. Write down the tableau of the explicit midpoint rule from the lecture notes. You will add it in notebook 04.
+
+%% md solution
+**Answers.**
+
+1. On $\dot x = \lambda x$ with purely imaginary $\lambda$ one step multiplies the amplitude by $|R(ih)|$. Heun: $|1 + ih - h^2/2|^2 = 1 + h^4/4 > 1$, it also spirals out, but much slower than Euler ($1 + h^2$). RK4: $|R(ih)|^2 = 1 - h^6/72 + h^8/576 < 1$ for $h = 0.5$, a very slow inward spiral; on the plot it is indistinguishable from the circle.
+2. Yes: at the same cost (e.g. RK4 with $h = 0.5$ vs Heun with $h = 0.25$) RK4 is far more accurate, see notebook 04.
+3. $c = (0, \tfrac12)$, $a_{21} = \tfrac12$, $b = (0, 1)$.

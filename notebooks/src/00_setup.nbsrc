@@ -1,0 +1,216 @@
+%% md
+# 00 Setup: your course folder
+
+**Time:** about 15 minutes. **Day 1, afternoon.**
+
+This notebook prepares everything the course needs, once:
+
+1. it installs **CMake** and **Ninja** with `pip` if the platform does not have them (the standard bwJupyter profiles do not),
+2. it creates your course folder `~/work/{{COURSE_DIR}}`, where all your C++ code will live,
+3. it writes two small helper files: `rkcourse.py` (Python helpers to build and run your programs from a notebook) and `include/rk/check.hpp` (a tiny C++ test helper),
+4. it compiles a first C++ program to prove that the compiler works.
+
+**How the course works.** Every notebook has the same pattern:
+
+* Markdown cells explain the theory (with the same notation as the lecture handout) and the task.
+* Cells that start with `%%writefile some/file.hpp` write a C++ file into your course folder. **These cells contain the gaps** marked `TODO`. Edit the code in the cell, then run the cell (Shift+Enter) to save the file. You can also open the file in the JupyterLab editor, but then remember that running the cell again overwrites your edits.
+* `build("target")` runs CMake and the compiler. Compiler errors are printed below the cell; read the **first** error first.
+* `run("target")` runs your program. Most programs end with `CHECK PASSED` or `CHECK FAILED`, so you know at once whether a gap is filled correctly.
+* Python cells read the CSV files your programs write and plot them.
+
+Hints are hidden behind **▶ Hint** lines: click to unfold them, but try without first.
+
+Run the cells of this notebook from top to bottom (*Run > Run All Cells* is fine).
+
+%% code
+import os, sys, re, shutil, subprocess, pathlib
+
+COURSE = pathlib.Path(os.environ.get("RK_COURSE_DIR", pathlib.Path.home() / "work" / "{{COURSE_DIR}}"))
+(COURSE / "include" / "rk").mkdir(parents=True, exist_ok=True)
+(COURSE / "apps").mkdir(exist_ok=True)
+os.chdir(COURSE)
+
+# pip installs programs into ~/.local/bin: make sure we find them
+local_bin = str(pathlib.Path.home() / ".local" / "bin")
+if local_bin not in os.environ["PATH"].split(os.pathsep):
+    os.environ["PATH"] = local_bin + os.pathsep + os.environ["PATH"]
+
+def version(cmd):
+    try:
+        out = subprocess.run(cmd.split(), capture_output=True, text=True).stdout
+        return out.splitlines()[0] if out else None
+    except FileNotFoundError:
+        return None
+
+def cmake_ok():
+    m = re.search(r"(\d+)\.(\d+)", version("cmake --version") or "")
+    return m is not None and (int(m.group(1)), int(m.group(2))) >= (3, 24)
+
+missing = ([] if cmake_ok() else ["cmake"]) + ([] if shutil.which("ninja") else ["ninja"])
+if missing:
+    print("installing", *missing, "with pip (needs internet, about 20 s) ...")
+    subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--quiet", *missing], check=True)
+
+for tool in ("g++ --version", "cmake --version", "ninja --version"):
+    print(f"{tool.split()[0]:6s}", version(tool) or "NOT FOUND")
+print("course folder:", COURSE)
+print("free disk space: %.1f GB" % (shutil.disk_usage(COURSE).free / 1e9))
+
+%% md
+## The Python helpers
+
+The next cell writes `rkcourse.py`. You do not need to understand it; it only wraps the shell commands
+`cmake -S . -B build`, `cmake --build build --target NAME` and `./build/NAME` so that their output looks tidy in a notebook.
+If you prefer the terminal (*File > New > Terminal*), you can run exactly these commands there, from inside `~/work/{{COURSE_DIR}}`.
+
+All course folders share one download of the Eigen library in `~/work/.rk_deps`, because the home folder on bwJupyter is small (about 2 GB).
+
+%% code
+%%writefile rkcourse.py
+"""Helpers for the Runge-Kutta course notebooks (written by 00_setup)."""
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+
+COURSE = pathlib.Path(__file__).resolve().parent
+BUILD = COURSE / "build"
+DEPS = COURSE.parent / ".rk_deps"  # one shared Eigen download for all course folders
+
+_local_bin = str(pathlib.Path.home() / ".local" / "bin")
+if _local_bin not in os.environ["PATH"].split(os.pathsep):
+    os.environ["PATH"] = _local_bin + os.pathsep + os.environ["PATH"]
+
+
+def sh(cmd, cwd=None, quiet=False, timeout=900):
+    """Run a shell command in the course folder. Prints the output, returns True on success."""
+    p = subprocess.run(cmd, shell=True, cwd=cwd or COURSE, capture_output=True, text=True,
+                       timeout=timeout)
+    out = re.sub(r"\x1b\[[0-9;]*m", "", p.stdout + p.stderr).rstrip()
+    if out and (not quiet or p.returncode != 0):
+        print(out)
+    return p.returncode == 0
+
+
+def configure(fresh=False):
+    """cmake -S . -B build (only needed once, build() calls it for you)."""
+    if fresh:
+        shutil.rmtree(BUILD, ignore_errors=True)
+    gen = "-G Ninja" if shutil.which("ninja") else ""
+    print("configuring with CMake (the first time this downloads Eigen, about 30 s) ...")
+    ok = sh(f'cmake -S . -B build {gen} -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="{DEPS}"',
+            quiet=True)
+    if not ok:
+        print("❌ CMake configure failed, see the messages above.")
+    return ok
+
+
+def build(*targets):
+    """cmake --build build --target ...  Prints compiler errors, returns True on success."""
+    if not (BUILD / "CMakeCache.txt").exists() and not configure():
+        return False
+    tgt = " ".join(targets)
+    ok = sh(f"cmake --build build --target {tgt}" if tgt else "cmake --build build", quiet=True)
+    print(f"✅ built {tgt or 'everything'}" if ok else f"❌ build of {tgt} failed: read the FIRST error above.")
+    return ok
+
+
+def run(target, *args, show=True):
+    """Run ./build/target with arguments. Returns True if the program exits with 0."""
+    exe = BUILD / target
+    if not exe.exists():
+        print(f"❌ {exe} does not exist: build it first (and check for compiler errors).")
+        return False
+    p = subprocess.run([str(exe), *map(str, args)], cwd=COURSE, capture_output=True, text=True,
+                       timeout=900)
+    if show:
+        print((p.stdout + p.stderr).rstrip())
+    if p.returncode < 0:
+        print(f"❌ {target} crashed (signal {-p.returncode}); e.g. an index out of range or .back() of an empty vector.")
+    return p.returncode == 0
+
+
+def load_csv(name):
+    """Read a CSV file with a header line into a numpy structured array (columns by name)."""
+    import numpy as np
+    return np.genfromtxt(COURSE / name, delimiter=",", names=True, dtype=None, encoding="utf-8")
+
+
+def check(condition, message):
+    """Print a green tick or a red cross for a Python-side check."""
+    print(("✅ " if condition else "❌ ") + message)
+    return bool(condition)
+
+%% md
+## The C++ check helper
+
+Every test program uses these three functions: `expect(condition, text)`, `expect_near(a, b, tol, text)`
+and `summary()`, which prints `CHECK PASSED` or `CHECK FAILED` and returns the exit code for `main`.
+
+%% code
+%%writefile include/rk/check.hpp
+#pragma once
+#include <cmath>
+#include <iostream>
+#include <string>
+
+namespace rk::check {
+
+inline int& failures() {
+    static int n = 0;
+    return n;
+}
+
+inline bool expect(bool ok, const std::string& what) {
+    std::cout << (ok ? "  ok    " : "  FAIL  ") << what << '\n';
+    if (!ok) ++failures();
+    return ok;
+}
+
+// |a - b| <= tol, printed with both values so you can see how far off you are
+inline bool expect_near(double a, double b, double tol, const std::string& what) {
+    const bool ok = std::abs(a - b) <= tol;  // false for NaN, too
+    std::cout << (ok ? "  ok    " : "  FAIL  ") << what << "  (got " << a << ", expected " << b
+              << ", tol " << tol << ")\n";
+    if (!ok) ++failures();
+    return ok;
+}
+
+inline int summary() {
+    if (failures() == 0) {
+        std::cout << "CHECK PASSED\n";
+        return 0;
+    }
+    std::cout << "CHECK FAILED (" << failures() << " failed)\n";
+    return 1;
+}
+
+}  // namespace rk::check
+
+%% md
+## A first compile, without CMake
+
+`g++` turns a C++ source file into an executable. We will use CMake from notebook 01 on;
+this is only to see that the compiler works.
+
+%% code
+%%writefile hello_setup.cpp
+#include <iostream>
+
+int main() {
+    std::cout << "The compiler works. Welcome to the Runge-Kutta course!\n";
+    return 0;
+}
+
+%% code
+from rkcourse import sh
+sh("g++ -std=c++17 -O2 hello_setup.cpp -o hello_setup && ./hello_setup")
+
+%% md
+## Done
+
+If the last cell printed the welcome line, continue with **01_cpp_cmake_basics**.
+
+Every following notebook starts with the same first cell: it moves into `~/work/{{COURSE_DIR}}` and loads the helpers.
+If it says that the folder is missing, run this notebook again.
