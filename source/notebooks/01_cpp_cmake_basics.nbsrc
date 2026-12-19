@@ -41,9 +41,12 @@ int main() {           // every program starts in the function main
 
 ✏️ **Open [`basics/hello.cpp`](../basics/hello.cpp)**, fill in gap 1 and save. Then compile and run it in the terminal:
 
-%% terminal
+```bash
 g++ basics/hello.cpp -o basics/hello
 ./basics/hello
+```
+%% code solution
+!g++ basics/hello.cpp -o basics/hello && ./basics/hello
 
 %% md
 `-o` names the program that `g++` writes; `./` means "the program in this folder".
@@ -53,9 +56,12 @@ g++ basics/hello.cpp -o basics/hello
 
 `g++ hello.cpp -o hello` does two things at once. You can do them one after the other:
 
-%% terminal
+```bash
 g++ -c basics/hello.cpp -o basics/hello.o     # 1. compile: C++ -> machine code (object file .o)
 g++ basics/hello.o -o basics/hello            # 2. link: object files + libraries -> program
+```
+%% code solution
+!g++ -c basics/hello.cpp -o basics/hello.o && g++ basics/hello.o -o basics/hello
 
 %% md
 1. **Compiling** translates one `.cpp` file into an object file. `#include` simply pastes the header file into the source before that.
@@ -123,11 +129,14 @@ Why would `q += h * u; u -= h * k / m * q;` (with plain variables instead of vec
 
 Now compile. Each `.cpp` file is compiled on its own, then both are linked. We use the options we want for real code:
 
-%% terminal
+```bash
 g++ -std=c++17 -O2 -Wall -Wextra -I basics/include -c basics/energy.cpp -o basics/energy.o
 g++ -std=c++17 -O2 -Wall -Wextra -I basics/include -c basics/euler_vector.cpp -o basics/euler_vector.o
 g++ basics/euler_vector.o basics/energy.o -o basics/euler_vector
 ./basics/euler_vector 200
+```
+%% code solution
+!g++ -std=c++17 -O2 -Wall -Wextra -I basics/include -c basics/energy.cpp -o basics/energy.o && g++ -std=c++17 -O2 -Wall -Wextra -I basics/include -c basics/euler_vector.cpp -o basics/euler_vector.o && g++ basics/euler_vector.o basics/energy.o -o basics/euler_vector && ./basics/euler_vector 200
 
 %% md
 * `-std=c++17` selects the language version, `-O2` optimizes, `-Wall -Wextra` switch on warnings (take them seriously!).
@@ -177,11 +186,14 @@ And it gets worse: next we use the library Eigen (download, include folder), and
 **CMake** describes the project once, in a file `CMakeLists.txt`, independent of compiler and operating system.
 CMake then *generates* the build commands for a build tool (here Ninja) and runs them:
 
-%% terminal
+```bash
 cmake -S basics -B basics/build -G Ninja    # configure: read CMakeLists.txt, find the compiler, write the build files
 cmake --build basics/build                  # build: compile and link everything that changed
 ./basics/build/hello
 ./basics/build/euler_vector 200
+```
+%% code solution
+!cmake -S basics -B basics/build -G Ninja && cmake --build basics/build && ./basics/build/hello && ./basics/build/euler_vector 200
 
 %% md
 

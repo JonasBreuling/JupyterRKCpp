@@ -28,8 +28,8 @@ notebooks/            these guides
 
 The C++ files contain **gaps** marked `TODO (gap N)`. Each notebook explains the theory, tells you which file to open and which gaps to fill,
 and gives the commands to compile, run and check your code. You write the code in the **editor** and run the commands in the **terminal**,
-exactly as in a real project. Commands for the terminal are shown in dark boxes with a **Copy** button (the first one is in the section *The terminal* below).
-The **Copy** button copies them exactly; paste them into the terminal with Ctrl+Shift+V (or right click > Paste).
+exactly as in a real project. Commands for the terminal are shown in grey boxes. Type them, or select them with the mouse, copy (Ctrl+C) and paste them
+into the terminal (Ctrl+Shift+V, or right click > Paste).
 In notebooks 01 and 02 you type (or paste) every command in the terminal yourself. From notebook 03 on, cells starting with `!`
 run the same commands from the notebook as a shortcut; the terminal still works the same way.
 Most programs end with `CHECK PASSED` or `CHECK FAILED`, so you know at once whether a gap is filled correctly.
@@ -61,15 +61,14 @@ All commands in the course are run **from the top folder of the repository**.
 {{BOOTSTRAP}}
 
 %% md
-Run the cell above first (every notebook starts with it). The next cell shows commands in a dark box: type them in the terminal,
-or click **Copy** and paste them (Ctrl+Shift+V, or right click > Paste).
+Run the cell above first (every notebook starts with it). Then try these commands in the terminal:
 
-%% terminal
+```bash
 pwd            # where am I? This should be the top folder of the repository
 ls             # what is here?
 ls include/rk  # the headers of our Runge-Kutta library
+```
 
-%% md
 ## Tools
 
 The next cell checks that the compiler `g++`, `cmake` (at least 3.24) and `ninja` are there. If CMake or Ninja is missing
@@ -103,12 +102,12 @@ print("free disk space: %.1f GB" % (shutil.disk_usage(".").free / 1e9))
 %% md
 The same check in the terminal:
 
-%% terminal
+```bash
 g++ --version
 cmake --version
 ninja --version
+```
 
-%% md
 ## Done
 
 If all three tools were found, continue with [01_cpp_cmake_basics](01_cpp_cmake_basics.ipynb).
