@@ -2,7 +2,7 @@
 # Base: Microsoft's C++ devcontainer (Ubuntu 24.04, g++ 13, CMake 3.28, Ninja, gdb, valgrind).
 FROM mcr.microsoft.com/devcontainers/cpp:1-ubuntu-24.04
 
-ARG EIGEN_VERSION=3.4.0
+ARG EIGEN_VERSION=5.0.1
 
 # Python side for plotting and reference solutions (also gives VS Code a Jupyter kernel).
 RUN apt-get update \

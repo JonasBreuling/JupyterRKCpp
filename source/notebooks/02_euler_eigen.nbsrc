@@ -23,17 +23,18 @@ the solver headers in `include/rk/`, and one program per file in `apps/`. All th
 
 Eigen is not installed on the system. By hand you would download it, unpack it somewhere and tell the compiler where the headers are:
 ```
-g++ -std=c++17 -O2 -I /path/to/eigen-3.4.0 apps/eigen_tour.cpp -I include -o eigen_tour
+g++ -std=c++17 -O2 -I /path/to/eigen-5.0.1 apps/eigen_tour.cpp -I include -o eigen_tour
 ```
 Everybody on the team would need the same version in the same place. CMake's `FetchContent` automates exactly this.
 
 Eigen is a header-only C++ library: there is nothing to compile, the compiler only needs to find its headers.
-`FetchContent` downloads a pinned release when CMake configures the project and makes the CMake target `Eigen3::Eigen` available.
+`FetchContent` downloads a fixed release when CMake configures the project and makes the CMake target `Eigen3::Eigen` available.
+The version is part of the URL: `.../archive/5.0.1/eigen-5.0.1.tar.gz` is Eigen 5.0.1; for another release you change both numbers.
 Linking our own target against `Eigen3::Eigen` adds Eigen's include folder to every compile command.
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(eigen URL https://.../eigen-3.4.0.tar.gz URL_HASH SHA256=...)   # what and where
+FetchContent_Declare(eigen URL https://.../5.0.1/eigen-5.0.1.tar.gz)                 # what and where
 FetchContent_MakeAvailable(eigen)                                                    # download + add_subdirectory
 target_link_libraries(<our target> <PUBLIC|PRIVATE|INTERFACE> Eigen3::Eigen)         # use it
 ```
@@ -127,7 +128,7 @@ and returns all $x_n$ in a `std::vector<Vec>`. It does not know which ODE it sol
 
 A **lambda** is an unnamed function written inline:
 
-```cpp
+```c++
 const double omega = 2.0;
 Rhs f = [omega](double t, const Vec& x) -> Vec {   // [omega]: copy omega into the lambda ("capture")
     Vec xdot(2);

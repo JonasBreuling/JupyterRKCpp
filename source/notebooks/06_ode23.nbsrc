@@ -46,7 +46,7 @@ Details worth knowing:
 
 <details><summary>Hint for gap 2</summary>
 
-```cpp
+```c++
 const Mat K = stage_derivatives(f, tab, t, x, h, &f0);   // &f0: pointer to f0
 sol.n_eval += s - 1;
 const Vec x_new = x + h * K * tab.b;

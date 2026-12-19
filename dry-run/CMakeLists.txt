@@ -16,15 +16,9 @@ if(RK_USE_OFFLINE_EIGEN AND DEFINED ENV{EIGEN_SOURCE_DIR} AND EXISTS "$ENV{EIGEN
   message(STATUS "Eigen: using offline copy $ENV{EIGEN_SOURCE_DIR}")
 endif()
 
-set(BUILD_TESTING OFF CACHE BOOL "" FORCE)      # do not configure Eigen's own tests
-set(EIGEN_BUILD_DOC OFF CACHE BOOL "" FORCE)
-set(EIGEN_BUILD_PKGCONFIG OFF CACHE BOOL "" FORCE)
-
 include(FetchContent)
 FetchContent_Declare(eigen
-  URL      https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz
-  URL_HASH SHA256=8586084f71f9bde545ee7fa6d00288b264a2b7ac3607b974e54d13e7162c1c72
-  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+  URL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz)
 FetchContent_MakeAvailable(eigen)
 
 # --- our program and a test -----------------------------------------------------

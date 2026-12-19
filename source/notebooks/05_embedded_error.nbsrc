@@ -66,7 +66,7 @@ with the safety factor $fac = 0.9$ and the limits $\tau_{\min} = 0.2$, $\tau_{\m
 <details><summary>Hint for gap 2</summary>
 
 Element-wise operations need `.array()`:
-```cpp
+```c++
 const Eigen::ArrayXd sc = atol + x_n.cwiseAbs().cwiseMax(x_np1.cwiseAbs()).array() * rtol;
 return std::sqrt((err.array() / sc).square().mean());
 ```

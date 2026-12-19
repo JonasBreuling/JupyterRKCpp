@@ -49,7 +49,7 @@ The cubic Hermite interpolant of `ode23` can be written in the same form ($P$ is
 
 <details><summary>Hint for gap 2</summary>
 
-```cpp
+```c++
 double th = theta;
 for (int k = 0; k < deg; ++k) { powers(k) = th; th *= theta; }
 const Vec b_theta = tab.P * powers;

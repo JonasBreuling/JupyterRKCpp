@@ -7,19 +7,15 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)        # optimized code (-O3); use Debug for gdb
 endif()
 
-# --- Eigen 3.4.0, pinned by its SHA256 hash ---------------------------------------
-set(BUILD_TESTING OFF CACHE BOOL "" FORCE)      # do not configure Eigen's own tests
-set(EIGEN_BUILD_DOC OFF CACHE BOOL "" FORCE)
-set(EIGEN_BUILD_PKGCONFIG OFF CACHE BOOL "" FORCE)
+# --- Eigen 5.0.1 via FetchContent -------------------------------------------------
+# The version is chosen by the URL: to use another release, change both numbers in it.
 include(FetchContent)
 # The Codespaces container ships a copy of Eigen in $EIGEN_SOURCE_DIR: use it instead of downloading.
 if(DEFINED ENV{EIGEN_SOURCE_DIR} AND EXISTS "$ENV{EIGEN_SOURCE_DIR}")
   set(FETCHCONTENT_SOURCE_DIR_EIGEN "$ENV{EIGEN_SOURCE_DIR}")
 endif()
 FetchContent_Declare(eigen
-  URL      https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz
-  URL_HASH SHA256=8586084f71f9bde545ee7fa6d00288b264a2b7ac3607b974e54d13e7162c1c72
-  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+  URL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz)
 # TODO (gap 1): make Eigen available
 
 # --- our header-only solver library -------------------------------------------------

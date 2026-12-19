@@ -77,7 +77,7 @@ evaluating $f(t_n, x_n)$ again (we need this in notebook 06; for now it is alway
 
 <details><summary>Hint for gaps 2 and 3</summary>
 
-```cpp
+```c++
 Vec X = x;
 for (int j = 0; j < i; ++j) X += h * tab.A(i, j) * K.col(j);
 K.col(i) = f(t + tab.c(i) * h, X);

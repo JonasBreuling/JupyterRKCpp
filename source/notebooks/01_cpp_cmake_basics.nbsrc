@@ -22,7 +22,7 @@ Everything in this notebook lives in the folder [`basics/`](../basics). Run all 
 
 Here is a complete C++ program that prints one line:
 
-```cpp
+```c++
 #include <iostream>    // makes std::cout (the screen output) available
 
 int main() {           // every program starts in the function main
@@ -113,7 +113,7 @@ The program consists of three files, as real projects do:
 
 <details><summary>Hint for gap 3</summary>
 
-```cpp
+```c++
 t[n + 1] = t0 + (n + 1) * h;
 q[n + 1] = q[n] + h * ...;
 u[n + 1] = ...;

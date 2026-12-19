@@ -16,14 +16,14 @@ The notebooks in `notebooks/` are only the guide (theory, instructions, build co
   `00_setup` installs CMake and Ninja with `pip --user` if they are missing.
 * **GitHub Codespaces (optional).**
   [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/JonasBreuling/JupyterRKCpp?ref=main)
-  The container (`.devcontainer/`) has g++ 13, CMake, Ninja, gdb, Python with numpy/scipy/matplotlib and an offline copy of Eigen 3.4.0 (`$EIGEN_SOURCE_DIR`).
+  The container (`.devcontainer/`) has g++ 13, CMake, Ninja, gdb, Python with numpy/scipy/matplotlib and an offline copy of Eigen 5.0.1 (`$EIGEN_SOURCE_DIR`).
   Notebook kernel: *Python Environments > /usr/bin/python3*.
 * **Own computer (optional).** Linux, macOS or WSL with `g++` (or `clang++`), CMake ≥ 3.24, Ninja, Python 3 with numpy, scipy, matplotlib and Jupyter.
 
 ## Project layout
 
 ```
-CMakeLists.txt          # Eigen 3.4.0 via FetchContent, library rk, one executable per apps/*.cpp (gaps in 02)
+CMakeLists.txt          # Eigen 5.0.1 via FetchContent, library rk, one executable per apps/*.cpp (gaps in 02)
 include/rk/*.hpp        # the header-only solver library, built up notebook by notebook (gaps marked TODO)
 apps/*.cpp              # demo and test programs (CHECK PASSED / CHECK FAILED)
 basics/                 # first steps in 01: compiled by hand with g++, then with a tiny CMakeLists.txt
@@ -73,7 +73,7 @@ Later notebooks use the headers of earlier ones; a student who is stuck can copy
 
 ## Verification
 
-All 12 reference notebooks in `solution/notebooks` were executed end to end from a fresh build (g++ 13.3, CMake 3.28, Eigen 3.4.0, about 2 minutes);
+All 12 reference notebooks in `solution/notebooks` were executed end to end from a fresh build (g++ 13.3, CMake 3.28, Eigen 5.0.1, about 2 minutes);
 every check passes. In the student version every gap stub compiles (except the intentional CMake gaps in 01/02) and fails its checks with a readable message.
 Cross-checks of the reference implementation:
 
