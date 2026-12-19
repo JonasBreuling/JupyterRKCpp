@@ -6,7 +6,8 @@
 **Goals**
 
 * evaluate the solution at **any** time $t \in [t_0, t_1]$, not only at the step points chosen by the step-size control,
-* implement the cubic Hermite interpolation (Exercise 5.6 of the lecture notes) and the continuous extension of Dormand-Prince,
+* implement the cubic Hermite interpolation: the course's dense output for **both** `ode23` and `ode45`,
+* compare it with the higher-order continuous extension of Dormand-Prince (optional part),
 * understand why the interpolant must have (nearly) the order of the method.
 
 %% code
@@ -27,11 +28,14 @@ q_0 = x_n, \quad q_1 = h_n \dot x_n, \quad
 q_2 = 3 (x_{n+1} - x_n) - h_n (2 \dot x_n + \dot x_{n+1}), \quad
 q_3 = -2 (x_{n+1} - x_n) + h_n (\dot x_n + \dot x_{n+1}) .
 $$
-The error is $O(h^4)$: perfect for `ode23` (order 3), and $\dot x_{n+1}$ is free thanks to FSAL.
+It always works: every one-step method delivers $x_n, x_{n+1}$, and $\dot x_n, \dot x_{n+1}$ are known anyway (for FSAL methods $\dot x_{n+1}$ is the last stage, so it is free).
+The interpolation error is $O(h^4)$, i.e. the interpolant has **order 3** between the grid points: as accurate as `ode23` itself.
+For `ode45` (order 5 at the grid points) the Hermite values in between are less accurate than the steps; for plots this rarely matters.
+This is what we use as `dense_output` for both methods. (MATLAB's `ode23` uses exactly this; MATLAB's `ode45` and SciPy's `RK45` use the extension below.)
 
-### Continuous extension in stage form (Dormand-Prince)
+### Optional: continuous extension in stage form (Dormand-Prince)
 
-For `ode45` a cubic is not good enough. Dormand and Prince give weights $b_i(\vartheta)$ that are polynomials in $\vartheta$ with $b_i(1) = b_i$:
+If the values between the steps of `ode45` must be as accurate as the steps themselves, a cubic is not enough. Dormand and Prince give weights $b_i(\vartheta)$ that are polynomials in $\vartheta$ with $b_i(1) = b_i$:
 $$
 q(t_n + \vartheta h_n) = x_n + h_n \sum_{i=1}^{s} b_i(\vartheta)\, \dot X_i ,
 \qquad b_i(\vartheta) = \sum_{k=1}^{4} P_{ik}\, \vartheta^k ,
@@ -40,7 +44,7 @@ an interpolant of order 4 that uses only the stages of the step: no extra evalua
 The cubic Hermite interpolant of `ode23` can be written in the same form ($P$ is $4 \times 3$, see `bogacki_shampine.hpp`).
 
 **Gap 1.** $q_2$ and $q_3$ in `hermite`.
-**Gap 2.** In `continuous_extension`: the vector $(\vartheta, \vartheta^2, \dots, \vartheta^{deg})$ and $b(\vartheta) = P (\vartheta, \dots)^T$.
+**Gap 2 (optional, for `ode45`).** In `continuous_extension`: the vector $(\vartheta, \vartheta^2, \dots, \vartheta^{deg})$ and $b(\vartheta) = P (\vartheta, \dots)^T$.
 **Gap 3.** In `dense_output`: the step size $h_n$ and $\vartheta$ for the found step $n$.
 
 <details><summary>▶ Hint for gap 2</summary>
@@ -96,9 +100,10 @@ inline Vec continuous_extension(const ButcherTableau& tab, const Vec& x_n, const
 }
 
 // Evaluate a solution of solve_ivp at arbitrary times in [t_0, t_N].
-// Uses the continuous extension of the tableau if it has one, else Hermite interpolation.
+// Default: cubic Hermite interpolation (works for every method).
+// With use_extension = true, the continuous extension tab.P of the tableau is used instead.
 inline std::vector<Vec> dense_output(const Solution& sol, const ButcherTableau& tab,
-                                     const std::vector<double>& t_eval) {
+                                     const std::vector<double>& t_eval, bool use_extension = false) {
     std::vector<Vec> out;
     out.reserve(t_eval.size());
     const std::ptrdiff_t N = static_cast<std::ptrdiff_t>(sol.t.size()) - 1;  // number of steps
@@ -113,7 +118,7 @@ inline std::vector<Vec> dense_output(const Solution& sol, const ButcherTableau& 
         // END SOLUTION
         //S // TODO (gap 3): step size h_n and theta in [0, 1]
         //S const double h = 1.0, theta = 0.0;
-        if (tab.P.size() > 0) {
+        if (use_extension && tab.P.size() > 0) {
             out.push_back(continuous_extension(tab, sol.x[n], sol.K[n], h, theta));
         } else {
             out.push_back(hermite(sol.x[n], sol.x[n + 1], sol.xdot[n], sol.xdot[n + 1], h, theta));
@@ -136,11 +141,11 @@ inline std::vector<double> linspace(double a, double b, int n) {
 
 The program solves the oscillator with `ode23` and `ode45` ($rtol = atol = 10^{-6}$) and evaluates the solution on 1001 equidistant points
 
-* with the method's own dense output,
-* for `ode45` also with the cubic Hermite interpolant (which ignores the inner stages).
+* with `dense_output`, i.e. cubic Hermite interpolation,
+* for `ode45` also with the continuous extension of Dormand-Prince (`use_extension = true`).
 
 It checks that the interpolants reproduce the step points ($\vartheta = 0$ and $1$), that the stage form of `ode23` *is* the Hermite polynomial,
-and that the dense output is about as accurate as the step points.
+and how accurate the dense output is compared with the step points: about as accurate for `ode23`, at most 10 times worse for `ode45` with Hermite, as accurate with the extension.
 
 %% code
 %%writefile apps/test_08_dense.cpp
@@ -170,30 +175,27 @@ int main() {
         expect_near((continuous_extension(tab, sol.x[n], sol.K[n], h, 1.0) - sol.x[n + 1]).norm(), 0.0, 1e-14, "theta = 1 gives x_{n+1}");
         expect_near((hermite(sol.x[n], sol.x[n + 1], sol.xdot[n], sol.xdot[n + 1], h, 1.0) - sol.x[n + 1]).norm(), 0.0, 1e-14, "Hermite: theta = 1 gives x_{n+1}");
 
-        double err_steps = 0.0, err_dense = 0.0, err_hermite = 0.0;
+        double err_steps = 0.0, err_hermite = 0.0, err_ext = 0.0;
         for (std::size_t k = 0; k < sol.t.size(); ++k) err_steps = std::max(err_steps, (sol.x[k] - exact(sol.t[k])).norm());
-        const std::vector<Vec> xd = dense_output(sol, tab, te);
-        std::vector<Vec> xh;
-        for (double t : te) {  // Hermite for comparison
-            std::size_t m = 0;
-            while (m + 2 < sol.t.size() && sol.t[m + 1] < t) ++m;
-            const double hm = sol.t[m + 1] - sol.t[m];
-            xh.push_back(hermite(sol.x[m], sol.x[m + 1], sol.xdot[m], sol.xdot[m + 1], hm, (t - sol.t[m]) / hm));
-        }
+        const std::vector<Vec> xh = dense_output(sol, tab, te);         // Hermite
+        const std::vector<Vec> xe = dense_output(sol, tab, te, true);   // continuous extension
         for (std::size_t k = 0; k < te.size(); ++k) {
-            err_dense = std::max(err_dense, (xd[k] - exact(te[k])).norm());
             err_hermite = std::max(err_hermite, (xh[k] - exact(te[k])).norm());
+            err_ext = std::max(err_ext, (xe[k] - exact(te[k])).norm());
         }
-        std::cout << "  max error at steps " << err_steps << ", dense output " << err_dense << ", Hermite " << err_hermite << '\n';
-        expect(err_dense < 3 * err_steps, "dense output is about as accurate as the steps");
+        std::cout << "  max error at steps " << err_steps << ", Hermite " << err_hermite << ", extension " << err_ext << '\n';
         if (tab.name == "ode23") {
+            expect(err_hermite < 3 * err_steps, "Hermite is about as accurate as the steps of ode23");
             expect_near((continuous_extension(tab, sol.x[n], sol.K[n], h, 0.37) -
                          hermite(sol.x[n], sol.x[n + 1], sol.xdot[n], sol.xdot[n + 1], h, 0.37)).norm(), 0.0, 1e-14,
                         "ode23: stage form = Hermite polynomial");
+        } else {
+            expect(err_hermite < 10 * err_steps, "Hermite with ode45: at most 10 times the step error");
+            expect(err_ext < 3 * err_steps, "continuous extension is about as accurate as the steps of ode45");
         }
         write_csv("dense_" + tab.name + "_steps.csv", sol.t, sol.x, {"q", "u"});
-        write_csv("dense_" + tab.name + ".csv", te, xd, {"q", "u"});
         write_csv("dense_" + tab.name + "_hermite.csv", te, xh, {"q", "u"});
+        write_csv("dense_" + tab.name + "_extension.csv", te, xe, {"q", "u"});
     }
     return summary();
 }
@@ -205,10 +207,10 @@ import matplotlib.pyplot as plt
 if build("test_08_dense") and run("test_08_dense"):
     fig, ax = plt.subplots(1, 2, figsize=(13, 4))
     for a, name in zip(ax, ["ode23", "ode45"]):
-        steps, dense, herm = (load_csv(f"dense_{name}{s}.csv") for s in ["_steps", "", "_hermite"])
-        a.semilogy(dense["t"], np.abs(dense["q"] - np.cos(dense["t"])) + 1e-17, label="dense output")
+        steps, herm, ext = (load_csv(f"dense_{name}{s}.csv") for s in ["_steps", "_hermite", "_extension"])
+        a.semilogy(herm["t"], np.abs(herm["q"] - np.cos(herm["t"])) + 1e-17, label="cubic Hermite")
         if name == "ode45":
-            a.semilogy(herm["t"], np.abs(herm["q"] - np.cos(herm["t"])) + 1e-17, alpha=0.7, label="cubic Hermite")
+            a.semilogy(ext["t"], np.abs(ext["q"] - np.cos(ext["t"])) + 1e-17, alpha=0.7, label="continuous extension")
         a.semilogy(steps["t"], np.abs(steps["q"] - np.cos(steps["t"])) + 1e-17, "ko", ms=4, label="step points")
         a.set_title(f"{name}: error of q(t)"); a.set_xlabel("t"); a.legend()
     plt.show()
@@ -217,12 +219,12 @@ if build("test_08_dense") and run("test_08_dense"):
 ## 3. Questions
 
 1. For `ode45`, the cubic Hermite interpolant is clearly worse than the step points (about 5 times here, more for looser tolerances). Why? How does its error behave between the steps?
-2. Interpolation is cheap, but it is not free: how many floating point operations does one dense output point of `ode45` cost compared with a step?
+2. Interpolation is cheap: how many floating point operations does one Hermite point cost compared with a step of `ode45`?
 3. How would you use the dense output to find the time where $q(t) = 0$ for the first time (an *event*)?
 
 %% md solution
 **Answers.**
 
 1. Its local error is $O(h^4)$, while the steps of `ode45` have $O(h^6)$ local errors. With the large steps of `ode45` the interpolation error dominates; it is zero at the step points and largest in the middle of each step.
-2. A dense point is one matrix-vector product $K b(\vartheta)$ ($n \cdot s$ multiplications plus a small polynomial), no evaluation of $f$. A step costs 6 evaluations of $f$, which for real problems dominates by far.
+2. A Hermite point costs about $10n$ flops (a cubic in Horner form per component), no evaluation of $f$; the continuous extension costs one product $K b(\vartheta)$, about $2ns$ flops. A step costs 6 evaluations of $f$, which for real problems dominates by far.
 3. After each accepted step check the sign of $q$ at $t_n$ and $t_{n+1}$. If it changes, solve $q(t_n + \vartheta h_n) = 0$ for $\vartheta \in [0, 1]$ with a few bisection or Newton steps on the dense output polynomial.
