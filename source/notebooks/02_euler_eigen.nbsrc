@@ -121,6 +121,30 @@ would contain its own copy and the linker would complain about multiple definiti
 | `x.cwiseAbs()`, `x.array() / y.array()`, `x.array().square().mean()` | element-wise operations go through `.array()` |
 | `A.partialPivLu().solve(b)` | solve $A y = b$ with an LU decomposition |
 
+**Blocks: parts of vectors and matrices.** Later we often split a vector or a matrix into parts, for example the state $x = (q, u)$ of a
+mechanical system into positions and velocities, or a big matrix into four blocks. Eigen's block functions return a *view* on that part:
+reading it copies nothing, and assigning to it writes into the original object.
+
+| Code | Part | Example with $x \in \mathbb R^{2n}$, $B \in \mathbb R^{(n+m) \times (n+m)}$ |
+|---|---|---|
+| `x.head(k)` | first `k` entries | `x.head(n)` is $q$ |
+| `x.tail(k)` | last `k` entries | `x.tail(n)` is $u$ |
+| `x.segment(i, k)` | `k` entries starting at index `i` | `x.segment(n, n)` is also $u$ |
+| `B.topLeftCorner(p, q)` | the upper left `p` × `q` block | |
+| `B.topRightCorner(p, q)`, `B.bottomLeftCorner(p, q)`, `B.bottomRightCorner(p, q)` | the other corners | |
+| `B.block(i, j, p, q)` | the `p` × `q` block starting at row `i`, column `j` | `B.block(0, n, n, m)` = `B.topRightCorner(n, m)` |
+| `B.row(i)`, `B.col(j)` | one row or column | |
+
+For example, the block matrix $B = \begin{pmatrix} M & W \\ W^T & 0 \end{pmatrix}$ with $M \in \mathbb R^{n \times n}$, $W \in \mathbb R^{n \times m}$ is built as
+```c++
+Mat B = Mat::Zero(n + m, n + m);
+B.topLeftCorner(n, n) = M;             // write into the upper left n x n block
+B.topRightCorner(n, m) = W;
+B.bottomLeftCorner(m, n) = W.transpose();
+Vec q = x.head(n), u = x.tail(n);      // copies of the two halves of x
+x.tail(n) = Vec::Zero(n);              // writes into x: the velocities are now zero
+```
+
 **Expression templates and `auto`.** `A * x + y` does not compute anything yet; it builds a small *expression object* that is evaluated when you
 assign it to a `Vec`. This avoids temporaries, but it means that `auto z = A * x + y;` stores the expression, not the result.
 If `x` changes later, `z` changes too, and if `x` was a temporary, `z` refers to destroyed memory. **Rule for this course: never use `auto`
