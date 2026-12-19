@@ -1,0 +1,149 @@
+%% md
+# 09 Linearly implicit systems $M(t, x)\,\dot x = h(t, x)$
+
+**Time:** about 1.5 hours. **Day 3, afternoon.**
+
+**Goals**
+
+* integrate systems with a (regular) mass matrix with an *explicit* Runge-Kutta method,
+* solve linear systems with Eigen: LU (`PartialPivLU`), Cholesky (`LLT`), sparse $LDL^T$ (`SimplicialLDLT`),
+* factor a constant mass matrix **once** and measure the speed-up,
+* model a finite element bar and a double pendulum.
+
+%% code
+{{BOOTSTRAP}}
+
+%% md
+## 1. One linear solve per evaluation
+
+Mechanical systems come as $M(t, q)\,\dot u = h(t, q, u)$ with $\dot q = u$. With $x = (q, u)$ this is
+$$
+M(t, x)\, \dot x = h(t, x), \qquad M(t, x) = \begin{pmatrix} \mathbf 1 & 0 \\ 0 & M(t, q) \end{pmatrix}, \quad h(t, x) = \begin{pmatrix} u \\ h(t, q, u) \end{pmatrix}.
+$$
+If $M$ is regular, the Runge-Kutta method is still written for $\dot x = f(t, x)$, now with $f(t, x) := M(t, x)^{-1} h(t, x)$:
+one evaluation $\dot X_i = f(T_i, X_i)$ means solving the linear system $M(T_i, X_i)\, \dot X_i = h(T_i, X_i)$.
+(The right-hand side $h(t, x)$ and the step size $h$ share the letter; the arguments tell them apart.) **Never form $M^{-1}$**: solve the system with a factorization.
+
+| Situation | Eigen | Cost per evaluation |
+|---|---|---|
+| general $M(t, x)$ | `M.partialPivLu().solve(rhs)` | factorization $O(n^3)$ + solve $O(n^2)$ |
+| constant symmetric positive definite $M$ | `Eigen::LLT<Mat> llt(M);` once, then `llt.solve(rhs)` | solve $O(n^2)$ |
+| constant sparse SPD $M$ | `Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>>` once | solve $O(\text{nnz})$ |
+
+The wrappers below turn $(M, h)$ into an ordinary `Rhs` $f$, so `ode23`/`ode45` need no change at all.
+A lambda can keep the factorization alive by capturing a `std::shared_ptr` to it: the factorization is computed once, when the wrapper is created,
+and shared by all copies of the lambda.
+
+**Gap 1.** `linearly_implicit`: solve $M(t, x)\,f = h(t, x)$ for $f$ with a partially pivoted LU decomposition.
+**Gap 2.** `linearly_implicit_constant`: use the Cholesky factorization `llt` that was computed once.
+
+%% md
+✏️ **Open [`include/rk/linearly_implicit.hpp`](../include/rk/linearly_implicit.hpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% md
+## 2. A time-dependent mass matrix with a closed-form solution
+
+The smallest test that the linear solve is done at the right time $T_i$: for a parameter $\eta$,
+$$
+\underbrace{\begin{pmatrix} 1 & \eta t \\ 0 & 1 \end{pmatrix}}_{M(t)} \dot x = \underbrace{\begin{pmatrix} -(1 + \eta) x_2 + \sin t \\ 2 \cos t \end{pmatrix}}_{h(t, x)},
+\qquad x(0) = (1, 0),
+\qquad
+x_1(t) = \cos t - 2 \eta t \sin t, \quad x_2(t) = 2 \sin t .
+$$
+$M(t)$ is regular for all $t$ but not symmetric, so the LU wrapper is the right one.
+
+**Gap 3.** $M(t)$ and $h(t, x)$.
+
+%% md
+✏️ **Open [`apps/test_09_time_mass.cpp`](../apps/test_09_time_mass.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% code
+!cmake --build build --target test_09_time_mass && ./build/test_09_time_mass
+
+%% md
+## 3. A vibrating bar (finite elements)
+
+A bar of length 1, fixed at both ends, is cut into $N_e$ linear finite elements of length $\ell = 1/N_e$. The free nodal displacements $q \in \mathbb R^{n}$, $n = N_e - 1$, satisfy
+$$
+M \ddot q + K q = 0, \qquad
+M = \frac{\ell}{6} \begin{pmatrix} 4 & 1 & & \\ 1 & 4 & 1 & \\ & \ddots & \ddots & \ddots \\ & & 1 & 4 \end{pmatrix}, \qquad
+K = \frac{1}{\ell} \begin{pmatrix} 2 & -1 & & \\ -1 & 2 & -1 & \\ & \ddots & \ddots & \ddots \\ & & -1 & 2 \end{pmatrix}
+$$
+(consistent mass matrix, unit density, stiffness and cross section). It is linear, so it has a closed-form solution: with the generalized eigenvalue problem
+$K \varphi_j = \omega_j^2 M \varphi_j$, $\Phi^T M \Phi = \mathbf 1$,
+$$
+q(t) = \Phi \bigl( \cos(\Omega t)\, \Phi^T M q_0 + \Omega^{-1} \sin(\Omega t)\, \Phi^T M u_0 \bigr), \qquad \Omega = \operatorname{diag}(\omega_j) .
+$$
+Eigen computes $\Phi$ and $\omega_j^2$ with `Eigen::GeneralizedSelfAdjointEigenSolver`.
+
+**Gap 4.** Assemble $M$ and $K$ (the loops over the nodes are prepared).
+**Gap 5.** The block mass matrix $\operatorname{diag}(\mathbf 1, M)$ of the first-order system and its right-hand side $h(t, x) = (u, -Kq)$.
+
+The program then solves the same problem three times with `ode45`: LU in every evaluation, Cholesky once, sparse $LDL^T$ once,
+and times them with `<chrono>`.
+
+%% md
+✏️ **Open [`apps/bar_fem.cpp`](../apps/bar_fem.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% code
+!cmake --build build --target bar_fem && ./build/bar_fem 40
+
+%% code
+import numpy as np
+import matplotlib.pyplot as plt
+
+d = load_csv("bar_fem.csv")
+X = np.array([list(r)[1:] for r in d]); n = X.shape[1] // 2
+s = np.linspace(0, 1, n + 2)
+fig, ax = plt.subplots(1, 2, figsize=(12, 4))
+for k in np.linspace(0, len(d) - 1, 8).astype(int):
+    ax[0].plot(s, np.r_[0, X[k, :n], 0], label=f"t = {d['t'][k]:.2f}")
+ax[0].set_xlabel("position s"); ax[0].set_ylabel("displacement"); ax[0].legend(fontsize=7)
+ax[1].semilogy(d["t"][:-1], np.diff(d["t"])); ax[1].set_xlabel("t"); ax[1].set_ylabel("step size")
+plt.show()
+
+%% md
+Try `./build/bar_fem 160` in the terminal (more elements): the number of steps grows with the highest eigenfrequency $\omega_{\max} \sim N_e$,
+although the solution does not look any different. The explicit method is limited by **stability** of the fastest mode, not by accuracy:
+the problem becomes (mildly) **stiff**. You will meet this again in notebook 10.
+
+## 4. A configuration-dependent mass matrix: the double pendulum
+
+Two point masses $m_1, m_2$ on massless rods $\ell_1, \ell_2$, angles $\varphi_1, \varphi_2$ from the vertical, gravity $g$. With $q = (\varphi_1, \varphi_2)$, $u = \dot q$:
+$$
+M(q) = \begin{pmatrix} (m_1 + m_2)\ell_1^2 & m_2 \ell_1 \ell_2 \cos(\varphi_1 - \varphi_2) \\ m_2 \ell_1 \ell_2 \cos(\varphi_1 - \varphi_2) & m_2 \ell_2^2 \end{pmatrix}, \quad
+h(q, u) = \begin{pmatrix} -m_2 \ell_1 \ell_2 \sin(\varphi_1 - \varphi_2)\, u_2^2 - (m_1 + m_2) g \ell_1 \sin \varphi_1 \\ m_2 \ell_1 \ell_2 \sin(\varphi_1 - \varphi_2)\, u_1^2 - m_2 g \ell_2 \sin\varphi_2 \end{pmatrix} .
+$$
+The motion is chaotic, so there is no closed-form solution, but the energy
+$E = \tfrac12 u^T M(q) u - (m_1 + m_2) g \ell_1 \cos\varphi_1 - m_2 g \ell_2 \cos\varphi_2$ is conserved: its drift measures the accuracy.
+
+**Gap 6.** The mass matrix $M(t, x) = \operatorname{diag}(\mathbf 1, M(q))$ of the first-order system.
+**Gap 7.** The right-hand side $(u, h(q, u))$.
+
+%% md
+✏️ **Open [`apps/double_pendulum.cpp`](../apps/double_pendulum.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% code
+!cmake --build build --target double_pendulum && ./build/double_pendulum
+
+%% code
+d = load_csv("double_pendulum.csv")
+x1, y1 = np.sin(d["phi1"]), -np.cos(d["phi1"])
+x2, y2 = x1 + np.sin(d["phi2"]), y1 - np.cos(d["phi2"])
+fig, ax = plt.subplots(figsize=(5, 5))
+ax.plot(x2, y2, lw=0.6, label="mass 2"); ax.plot(x1, y1, lw=0.6, label="mass 1")
+ax.set_aspect("equal"); ax.legend(); plt.show()
+
+%% md
+## 5. Questions
+
+1. Compare the three timings of the bar for $N_e = 40$ and $N_e = 160$. How do they scale with $n$?
+2. The double pendulum's $M(q)$ is $2 \times 2$. Why is an LU decomposition in every evaluation fine here, and when would it not be?
+3. Change the initial angles of the double pendulum by $10^{-6}$. When do the two trajectories separate? What does this mean for a "reference solution"?
+
+%% md solution
+**Answers.**
+
+1. The number of steps is the same for all three (same `Rhs` mathematically). Dense LU costs $O(n^3)$ per evaluation, Cholesky-once $O(n^2)$, sparse $LDL^T$-once $O(n)$; for $N_e = 160$ the LU variant is by far the slowest, and the sparse variant the fastest. Exact timings depend on the machine.
+2. Factorizing a $2 \times 2$ (or $4 \times 4$) matrix costs a few dozen flops, negligible against the evaluation of $h$. For large configuration-dependent $M(q)$ (flexible multibody systems) the factorization dominates; then exploit sparsity and structure, or reuse factorizations.
+3. After a few time units the trajectories differ completely (chaos: perturbations grow exponentially). Run it and look at the time where the angles differ by more than 0.1. A reference solution only makes sense on a short interval or for invariants such as the energy.

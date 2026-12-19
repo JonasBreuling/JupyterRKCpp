@@ -5,3 +5,6 @@ rk_dry_run/
 __pycache__/
 *.csv
 *.png
+**/basics/hello
+**/basics/euler_vector
+*.o

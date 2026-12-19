@@ -1,0 +1,97 @@
+%% md
+# 00 Setup: tools, terminal and the course repository
+
+**Time:** about 15 minutes. **Day 1, afternoon.**
+
+## Getting the repository
+
+* **bwJupyter (default, works for everybody):** log in at <https://www.bwjupyter.de>, start a server, open *File > New > Terminal* and run
+  ```
+  cd ~/work
+  git clone https://github.com/JonasBreuling/JupyterRKCpp.git
+  ```
+  Then open `JupyterRKCpp/notebooks/00_setup.ipynb` in the file browser (kernel *Python 3*).
+* **GitHub Codespaces:** on the repository page *Code > Codespaces > Create codespace*, open `notebooks/00_setup.ipynb`, kernel *Python Environments > /usr/bin/python3*.
+* **Your own computer (Linux, macOS, Windows with WSL):** install `g++` (or `clang++`), CMake ≥ 3.24, Ninja, Python 3 with numpy, scipy and matplotlib, and Jupyter (or VS Code), then clone as above.
+
+## How this course works
+
+This repository **is** the C++ project you will build during the course. Everything is already there:
+
+```
+CMakeLists.txt        the build description of the project (notebook 02)
+include/rk/*.hpp      the Runge-Kutta library: tableaus, steps, ode23, ode45, dense output, ...
+apps/*.cpp            small programs: tests, demos, benchmarks (one program per file)
+basics/               the first steps with g++ and CMake (notebook 01)
+notebooks/            these guides
+```
+
+The C++ files contain **gaps** marked `TODO (gap N)`. Each notebook explains the theory, tells you which file to open and which gaps to fill,
+and gives the commands to compile, run and check your code. You write the code in the **editor** and run the commands in the **terminal**,
+exactly as in a real project. Notebook cells starting with `!` run the same commands from the notebook, if you prefer.
+Most programs end with `CHECK PASSED` or `CHECK FAILED`, so you know at once whether a gap is filled correctly.
+Python cells then plot the CSV files that your programs write.
+
+Hints are hidden behind **▶ Hint** lines: click to unfold them, but try without first.
+
+## The terminal
+
+Open a terminal (VS Code/Codespaces: *Terminal > New Terminal*; JupyterLab: *File > New > Terminal*) and go to the top folder of this repository.
+Try:
+
+| Command | Meaning |
+|---|---|
+| `pwd` | where am I? |
+| `ls`, `ls include/rk` | list files |
+| `cd basics`, `cd ..` | change folder, one folder up |
+| ↑ (arrow up) | repeat an earlier command |
+| Tab | complete a file name |
+
+All commands in the course are run **from the top folder of the repository**.
+
+%% code
+{{BOOTSTRAP}}
+
+%% md
+## Tools
+
+The next cell checks that the compiler `g++`, `cmake` (at least 3.24) and `ninja` are there. If CMake or Ninja is missing
+(for example on bwJupyter), it installs them with `pip install --user cmake ninja`; they then live in `~/.local/bin`.
+In a terminal opened afterwards you may need `export PATH=$HOME/.local/bin:$PATH` once.
+
+%% code
+import re, shutil, subprocess, sys
+
+def version(cmd):
+    try:
+        out = subprocess.run(cmd.split(), capture_output=True, text=True).stdout
+        return out.splitlines()[0] if out else None
+    except FileNotFoundError:
+        return None
+
+def cmake_ok():
+    m = re.search(r"(\d+)\.(\d+)", version("cmake --version") or "")
+    return m is not None and (int(m.group(1)), int(m.group(2))) >= (3, 24)
+
+missing = ([] if cmake_ok() else ["cmake"]) + ([] if shutil.which("ninja") else ["ninja"])
+if missing:
+    print("installing", *missing, "with pip (needs internet, about 20 s) ...")
+    subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--quiet", *missing], check=True)
+
+for tool in ("g++ --version", "cmake --version", "ninja --version"):
+    v = version(tool)
+    check(v is not None, f"{tool.split()[0]:6s} {v or 'NOT FOUND'}")
+print("free disk space: %.1f GB" % (shutil.disk_usage(".").free / 1e9))
+
+%% md
+The same check in the terminal:
+```
+g++ --version
+cmake --version
+ninja --version
+```
+
+%% md
+## Done
+
+If all three tools were found, continue with [01_cpp_cmake_basics](01_cpp_cmake_basics.ipynb).

@@ -1,0 +1,174 @@
+%% md
+# 01 C++ with g++ and CMake: explicit Euler with `std::vector`
+
+**Time:** about 1.5 hours. **Day 1, afternoon.**
+
+**Goals**
+
+* write, compile and run a C++ program by hand with `g++` (`main`, `#include`, `std::cout`),
+* understand compiling and linking,
+* use variables, functions, `for` loops and `std::vector<double>`,
+* implement the explicit Euler method for the harmonic oscillator and write a CSV file for plotting,
+* see why we want a build system, and describe the same build with a minimal `CMakeLists.txt`.
+
+Everything in this notebook lives in the folder [`basics/`](../basics). Run all commands **in the terminal, from the top folder of the repository**.
+
+%% code
+{{BOOTSTRAP}}
+
+%% md
+## 1. Hello, world
+
+A C++ program starts in the function `main`. `#include <iostream>` makes the standard output stream `std::cout` available;
+`<<` sends text to it and `'\n'` ends the line. `main` returns `0` to tell the operating system that everything went fine.
+
+**Gap 1.** Print the line `Hello, Runge-Kutta!` (exactly this text).
+
+✏️ **Open [`basics/hello.cpp`](../basics/hello.cpp)**, fill in gap 1 and save. Then compile and run it in the terminal:
+```
+g++ basics/hello.cpp -o basics/hello
+./basics/hello
+```
+`-o` names the program that `g++` writes; `./` means "the program in this folder".
+
+%% code
+!g++ basics/hello.cpp -o basics/hello && ./basics/hello
+
+%% md
+### From source to program: compiling and linking
+
+`g++ hello.cpp -o hello` does two things at once. You can do them one after the other:
+```
+g++ -c basics/hello.cpp -o basics/hello.o     # 1. compile: C++ -> machine code (object file .o)
+g++ basics/hello.o -o basics/hello            # 2. link: object files + libraries -> program
+```
+1. **Compiling** translates one `.cpp` file into an object file. `#include` simply pastes the header file into the source before that.
+2. **Linking** combines all object files and the libraries they use (here the C++ standard library) into one executable.
+
+In a project with many files only the changed files have to be compiled again; then everything is linked.
+
+Now make a mistake on purpose: remove the `;` after `return 0`, compile again and read the message. It names the **file and line**.
+Always read the **first** error first; later errors are often consequences of the first one. Put the `;` back.
+
+%% md
+## 2. Explicit Euler for the harmonic oscillator
+
+The harmonic oscillator (mass $m$, spring stiffness $k$) is
+$$
+\dot q = u, \qquad m \dot u = -k q, \qquad q(0) = q_0,\; u(0) = u_0 .
+$$
+With $x = (q, u)^T$ this is $\dot x = f(t, x)$ with $f(t, x) = (u, -\tfrac{k}{m} q)^T$.
+The exact solution for $q_0 = 1$, $u_0 = 0$ is $q(t) = \cos(\omega t)$, $u(t) = -\omega \sin(\omega t)$ with $\omega = \sqrt{k/m}$,
+and the energy $E = \tfrac12 m u^2 + \tfrac12 k q^2$ is constant.
+
+The **explicit Euler method** with constant step size $h = (t_1 - t_0)/N$ and $t_n = t_0 + n h$ reads
+$$
+x_{n+1} = x_n + h f(t_n, x_n)
+\quad\Longleftrightarrow\quad
+q_{n+1} = q_n + h u_n, \qquad u_{n+1} = u_n - h \tfrac{k}{m} q_n .
+$$
+
+### C++ building blocks used below
+
+| Code | Meaning |
+|---|---|
+| `double h = 0.05;` | a variable of type `double` (64-bit floating point) |
+| `const int N = 200;` | a constant: the compiler refuses to change it later |
+| `std::vector<double> q(N + 1);` | a growable array of `N + 1` doubles, all `0.0`; access with `q[n]`, size `q.size()` |
+| `for (int n = 0; n < N; ++n) { ... }` | loop with `n = 0, 1, ..., N-1` |
+| `double energy(double q, double u, double m, double k) { return ...; }` | a function: parameter types, return type |
+| `std::ofstream out("file.csv"); out << a << ',' << b << '\n';` | write text to a file (`#include <fstream>`) |
+| `int main(int argc, char** argv)` | `argv[1]` is the first command line argument (a string); `std::atoi` turns it into an `int` |
+
+✏️ **Open [`basics/euler_vector.cpp`](../basics/euler_vector.cpp)** and fill in
+
+* **gap 2:** the function `energy`,
+* **gap 3:** the Euler step inside the loop (use only values with index `n` on the right-hand side),
+* **gap 4:** one CSV line per time step with the columns `t,q,u,E`.
+
+<details><summary>▶ Hint for gap 3</summary>
+
+```cpp
+t[n + 1] = t0 + (n + 1) * h;
+q[n + 1] = q[n] + h * ...;
+u[n + 1] = ...;
+```
+Why would `q += h * u; u -= h * k / m * q;` (with plain variables instead of vectors) be a classic bug? Think about which `q` the second line sees.
+</details>
+
+Compile with the options we want for real code, then run with 200 steps:
+```
+g++ -std=c++17 -O2 -Wall -Wextra basics/euler_vector.cpp -o basics/euler_vector
+./basics/euler_vector 200
+```
+`-std=c++17` selects the language version, `-O2` optimizes, `-Wall -Wextra` switch on warnings (take them seriously!).
+The program writes `euler_vector.csv` into the folder you are in.
+
+%% code
+!g++ -std=c++17 -O2 -Wall -Wextra basics/euler_vector.cpp -o basics/euler_vector && ./basics/euler_vector 200
+
+%% code
+import numpy as np
+import matplotlib.pyplot as plt
+
+d = load_csv("euler_vector.csv")
+h = 10.0 / 200
+ref = np.zeros((201, 2)); ref[0] = (1.0, 0.0)          # the same Euler recurrence in numpy
+for n in range(200):
+    ref[n + 1] = ref[n, 0] + h * ref[n, 1], ref[n, 1] - h * ref[n, 0]
+check(len(d) == 201 and np.allclose(d["q"], ref[:, 0], atol=1e-5) and np.allclose(d["u"], ref[:, 1], atol=1e-5),
+      "q and u agree with the explicit Euler recurrence")
+check(np.allclose(d["E"], 0.5 * ref[:, 1] ** 2 + 0.5 * ref[:, 0] ** 2, rtol=1e-4), "energy column is correct")
+
+fig, ax = plt.subplots(1, 2, figsize=(11, 3.5))
+ax[0].plot(d["t"], d["q"], label="Euler $q_n$")
+ax[0].plot(d["t"], np.cos(d["t"]), "k--", label=r"exact $\cos t$")
+ax[0].set_xlabel("t"); ax[0].legend()
+ax[1].plot(d["t"], d["E"]); ax[1].set_xlabel("t"); ax[1].set_ylabel("energy E")
+plt.show()
+
+%% md
+## 3. Why a build system? CMake
+
+Already now the `g++` command is long, and it will get worse: many source files, include folders (`-I`), external libraries such as Eigen,
+debug and release options, and only changed files should be recompiled. Typing this by hand is error-prone and different on every machine.
+
+**CMake** describes the project once, in a file `CMakeLists.txt`, independent of compiler and operating system.
+CMake then *generates* the build commands for a build tool (here Ninja) and runs them:
+
+```
+cmake -S basics -B basics/build -G Ninja    # configure: read CMakeLists.txt, find the compiler, write the build files
+cmake --build basics/build                  # build: compile and link everything that changed
+./basics/build/hello
+./basics/build/euler_vector 200
+```
+
+The basic command is `add_executable(<name of the program> <source files>)`.
+
+✏️ **Open [`basics/CMakeLists.txt`](../basics/CMakeLists.txt)** and fill in **gap 5**: the programs `hello` and `euler_vector`.
+Then run the four commands above.
+
+%% code
+!cmake -S basics -B basics/build -G Ninja && cmake --build basics/build && ./basics/build/hello && ./basics/build/euler_vector 200
+
+%% md
+Run `cmake --build basics/build` a second time: nothing happens, because nothing changed. Change `hello.cpp`, build again: only `hello` is recompiled.
+Look at the exact compiler commands CMake uses with `cmake --build basics/build --verbose`.
+
+## 4. Questions
+
+1. The energy grows. Show by hand that one Euler step multiplies it by exactly $1 + h^2 k/m$, so $E_N = (1 + h^2 k/m)^N E_0$. Check this number against the last row of the CSV file.
+2. Run `./basics/build/euler_vector 2000` (ten times more steps). How much smaller is the error of $q(t_1)$? What does this say about the order of the method?
+3. What happens if you forget `const` in `const int N` and later write `N = 5;` by accident? And with `const`?
+
+%% md solution
+**Answers.**
+
+1. $E_{n+1} = \tfrac12 m (u_n - h\tfrac km q_n)^2 + \tfrac12 k (q_n + h u_n)^2 = E_n + \tfrac12 h^2 (\tfrac{k^2}{m} q_n^2 + k u_n^2) = (1 + h^2 \tfrac km) E_n$, since the mixed terms cancel. For $h = 0.05$, $N = 200$: $E_N = 0.5 \cdot 1.0025^{200} \approx 0.824$.
+2. The error drops by about a factor 10: the method has order 1, the global error is $O(h)$.
+3. Without `const` the program silently computes something else; with `const` the compiler reports an error (*assignment of read-only variable*).
+
+%% code solution
+d = load_csv("euler_vector.csv")
+print("E_N from file:", d["E"][-1], "  formula:", 0.5 * (1 + 0.05**2) ** 200)
+!./basics/build/euler_vector 2000

@@ -1,0 +1,98 @@
+%% md
+# 04 Convergence study: measure the order
+
+**Time:** about 1 hour. **Day 2, morning.**
+
+**Goals**
+
+* verify the order $p$ of a method numerically,
+* read log-log plots: error against step size, and error against work (number of $f$ evaluations),
+* add a new method (the explicit midpoint rule) just by writing down its tableau.
+
+%% code
+{{BOOTSTRAP}}
+
+%% md
+## 1. Local and global error
+
+For a one-step method $x_{n+1} = x_n + h_n \Phi(t_n, x_n; f, h_n)$ the **global error** is $e_n = x_n - x(t_n)$ and the **local error**
+$$
+le_n = x(t_{n+1}) - \bigl(x(t_n) + h_n \Phi(t_n, x(t_n); f, h_n)\bigr)
+$$
+is the error of one step started on the exact solution. A method has **order $p$** if $le_n = C_n h_n^{p+1} + O(h_n^{p+2})$.
+Summing $N = (t_1 - t_0)/h$ local errors (and propagating them with the ODE) gives a global error $e_N = O(h^p)$.
+
+So if we halve $h$, the global error at $t_1$ should drop by about $2^p$. In a log-log plot of $\|e_N\|$ over $h$
+the points lie on a line with **slope $p$**:
+$$
+\log \|e_N\| \approx \log C + p \log h .
+$$
+
+## 2. The experiment
+
+Two test problems with closed-form solutions:
+
+* harmonic oscillator $\dot q = u$, $\dot u = -q$, $x(0) = (1, 0)$ on $[0, 10]$, exact $x(t) = (\cos t, -\sin t)$,
+* the nonlinear, non-autonomous problem $\dot x = -t x^2$, $x(0) = 1$ on $[0, 5]$, exact $x(t) = 1 / (1 + t^2/2)$.
+
+**Gap 1.** The explicit midpoint rule
+$\begin{array}{c|cc} 0 & 0 & 0 \\ \tfrac12 & \tfrac12 & 0 \\ \hline & 0 & 1 \end{array}$ (order 2).
+**Gap 2.** The global error $\|x_N - x(t_1)\|_2$ at the end point.
+
+%% md
+✏️ **Open [`apps/convergence.cpp`](../apps/convergence.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% md
+## 3. Estimate the order
+
+**Gap 3.** For each method, fit a line $\log e = \log C + p \log h$ through the points with `np.polyfit(np.log(h), np.log(err), 1)`
+(the first returned coefficient is the slope $p$). Use only the six smallest step sizes with $e > 10^{-11}$: for large $h$ the error is not yet in its asymptotic regime, and below $10^{-11}$ round-off errors dominate.
+
+%% code
+!cmake --build build --target convergence && ./build/convergence
+
+%% code
+import numpy as np
+import matplotlib.pyplot as plt
+
+d = load_csv("convergence.csv")
+orders = {}
+fig, ax = plt.subplots(2, 2, figsize=(12, 8))
+for row, problem in enumerate(["oscillator", "nonlinear"]):
+    for method in ["Euler", "Midpoint", "Heun", "RK4"]:
+        g = d[(d["problem"] == problem) & (d["method"] == method)]
+        use = g[g["error"] > 1e-11][-6:]   # the six smallest step sizes above round-off
+        # BEGIN SOLUTION
+        p = np.polyfit(np.log(use["h"]), np.log(use["error"]), 1)[0] if len(use) > 1 else np.nan
+        # END SOLUTION
+        #S # TODO (gap 3): slope p of log(error) over log(h)
+        #S p = np.nan
+        orders[problem, method] = p
+        ax[row, 0].loglog(g["h"], g["error"], "o-", label=f"{method} (p ≈ {p:.2f})")
+        ax[row, 1].loglog(g["n_eval"], g["error"], "o-", label=method)
+    ax[row, 0].set_title(f"{problem}: error vs step size"); ax[row, 0].set_xlabel("h")
+    ax[row, 1].set_title(f"{problem}: error vs work"); ax[row, 1].set_xlabel("evaluations of f")
+    for a in ax[row]:
+        a.set_ylabel("global error at $t_1$"); a.legend(); a.grid(True, which="both", alpha=0.3)
+fig.tight_layout()
+plt.show()
+
+expected = {"Euler": 1, "Midpoint": 2, "Heun": 2, "RK4": 4}
+for (problem, method), p in orders.items():
+    check(abs(p - expected[method]) < 0.15, f"{problem:10s} {method:8s} observed order {p:.2f}, expected {expected[method]}")
+
+%% md
+## 4. Questions
+
+1. Read the work plot (right): to reach an error of $10^{-6}$ on the oscillator, how many evaluations of $f$ do Euler, Heun and RK4 need?
+2. Why does the RK4 curve bend away from the line for the smallest step sizes?
+3. Is the error constant $C$ of the midpoint rule the same as that of Heun's method? What does that mean in practice?
+4. In real problems the exact solution is unknown. How could you still estimate the order? (Hint: compare $x_N$ for $h$, $h/2$, $h/4$.)
+
+%% md solution
+**Answers.**
+
+1. Euler would need about $10^8$ evaluations (extrapolate the slope 1 line), Heun about $10^4$, RK4 about $5 \cdot 10^2$. Higher order pays off quickly when high accuracy is needed.
+2. Round-off: each step adds errors of size $\approx 10^{-16}\|x\|$, and with $N$ steps they accumulate like $N \varepsilon$, so the error stops decreasing near $10^{-13}$.
+3. No, both have order 2 but different constants (the lines are parallel but shifted). At the same cost one of them is always a fixed factor more accurate; the order alone does not decide.
+4. With $x_N^{(h)}$, $x_N^{(h/2)}$, $x_N^{(h/4)}$: $p \approx \log_2 \frac{\|x^{(h)} - x^{(h/2)}\|}{\|x^{(h/2)} - x^{(h/4)}\|}$, since the unknown exact value cancels.

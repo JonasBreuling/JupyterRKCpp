@@ -1,0 +1,116 @@
+%% md
+# 06 Step-size control: a working `ode23`
+
+**Time:** about 2 hours. **Day 2, afternoon.**
+
+**Goals**
+
+* put error estimate, error norm and step-size proposal together into an adaptive integrator `solve_ivp`,
+* accept or reject steps, hit the end point exactly, and use FSAL to save evaluations,
+* run it with the Bogacki-Shampine pair: this is `ode23`. Compare it with SciPy's `RK23`.
+
+%% code
+{{BOOTSTRAP}}
+
+%% md
+## 1. The algorithm
+
+```
+t = t0, x = x0, f0 = f(t0, x0), h = initial step size
+while t < t1:
+    if t + h would (almost) pass t1:  h = t1 - t
+    K = stages(t, x, h) with first stage f0           # s - 1 new evaluations
+    x_new = x + h K b,   err = h K (b - b_hat),   r = ||err||
+    if r <= 1:                                         # accept
+        t = t + h,  x = x_new
+        f0 = last stage of K   (FSAL)   or   f(t, x)  (otherwise)
+        h = h * max(tau_min, min(fac tau, tau_max)),   but no growth right after a rejection
+    else:                                              # reject, retry from the same t, x
+        h = h * max(tau_min, min(fac tau, 1))
+```
+
+Details worth knowing:
+
+* **End point.** If $t + 1.01\,h \ge t_1$ we take $h = t_1 - t$: this hits $t_1$ exactly and avoids a tiny last step.
+* **No growth after a rejection** ($\tau_{\max} = 1$ for the next step): the error model just failed, so do not trust it for a large increase.
+* **Initial step size.** The given function `initial_step_size` implements the heuristic of Hairer, Nørsett and Wanner (Vol. I, Sec. II.4):
+  it estimates the size of $\dot x$ and $\ddot x$ from $f(t_0, x_0)$ and one Euler step and chooses $h_0$ so that the
+  local error of the first step is about the tolerance. It costs one evaluation of $f$.
+* **Statistics.** `n_eval`, `n_accepted` and `n_rejected` are the honest cost measures for comparisons.
+* The `Solution` also stores $\dot x_n = f(t_n, x_n)$ and the stage matrix $K$ of every accepted step; notebook 08 needs them for dense output.
+
+**Gap 1.** Hit the end point exactly.
+**Gap 2.** The trial step: stages (reuse `f0` as first stage!), $x_{n+1}$, $err$ and $r$.
+**Gap 3.** Accept: update `t`, `x` and `f0` (FSAL or a new evaluation, counted in `n_eval`). Set `t = t1` exactly in the last step.
+**Gap 4.** The new step size after an accepted and after a rejected step.
+
+<details><summary>▶ Hint for gap 2</summary>
+
+```cpp
+const Mat K = stage_derivatives(f, tab, t, x, h, &f0);   // &f0: pointer to f0
+sol.n_eval += s - 1;
+const Vec x_new = x + h * K * tab.b;
+const double r = error_norm(error_estimate(tab, K, h), x, x_new, opt.atol, opt.rtol);
+```
+</details>
+
+<details><summary>▶ Hint for gap 4</summary>
+
+After an accepted step: `double tau = step_size_factor(r, q, opt.fac, opt.tau_min, opt.tau_max); if (last_rejected) tau = std::min(tau, 1.0); h *= tau;`
+After a rejected step: the same with `tau_max = 1`.
+</details>
+
+%% md
+✏️ **Open [`include/rk/solve_ivp.hpp`](../include/rk/solve_ivp.hpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% md
+## 2. Check and first experiments
+
+The program
+
+* integrates the harmonic oscillator on $[0, 10]$ for $rtol = atol = 10^{-3}, \dots, 10^{-9}$ and checks that the error goes down with the tolerance,
+* checks the bookkeeping: with FSAL, every step attempt costs exactly 3 evaluations, plus 2 at the start ($f(t_0, x_0)$ and the initial step size),
+* integrates the **van der Pol oscillator** $\ddot y = \mu (1 - y^2)\dot y - y$ with $\mu = 1$, $y(0) = 2$, $\dot y(0) = 0$ on $[0, 20]$ and writes all steps to `vdp_ode23.csv`.
+
+%% md
+📄 **Read [`apps/test_06_ode23.cpp`](../apps/test_06_ode23.cpp)** (given, no gaps).
+
+%% code
+!cmake --build build --target test_06_ode23 && ./build/test_06_ode23
+
+%% code
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.integrate import solve_ivp as scipy_solve_ivp
+
+d = load_csv("vdp_ode23.csv")
+vdp = lambda t, x: [x[1], (1 - x[0] ** 2) * x[1] - x[0]]
+ref = scipy_solve_ivp(vdp, (0, 20), [2, 0], method="RK23", rtol=1e-3, atol=1e-6)
+print(f"your ode23: {len(d) - 1} accepted steps    SciPy RK23: {len(ref.t) - 1} accepted steps, {ref.nfev} evaluations")
+check(abs(len(d) - len(ref.t)) <= 0.1 * len(ref.t), "number of steps within 10 % of SciPy's RK23")
+check(np.allclose(d["y"][-1], ref.y[0, -1], atol=2e-2), "y(20) agrees with SciPy")
+
+fig, ax = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
+ax[0].plot(d["t"], d["y"], ".-", label="ode23: y")
+ax[0].plot(ref.t, ref.y[0], "x", ms=4, label="SciPy RK23")
+ax[0].legend(); ax[0].set_ylabel("y")
+ax[1].semilogy(d["t"][:-1], np.diff(d["t"]), ".-")
+ax[1].set_ylabel("step size $h_n$"); ax[1].set_xlabel("t")
+plt.show()
+
+%% md
+## 3. Questions
+
+1. Where in the van der Pol solution are the steps small, and why?
+2. Run van der Pol (default tolerances) once with `opt.tau_max = 1.5` and once with `opt.fac = 0.5`. What happens to the numbers of accepted and rejected steps?
+3. The error at $t = 10$ is often *larger* than the tolerance. Why is that not a contradiction? (Hint: the tolerance controls the local error per step.)
+4. Optional: replace the I controller by the PI controller of Gustafsson,
+   $h_{n+1} = h_n\, fac\, r_n^{-\beta_1} r_{n-1}^{\beta_2}$ with $\beta_1 = 0.7/(q+1)$, $\beta_2 = 0.4/(q+1)$, and compare the step-size sequences.
+
+%% md solution
+**Answers.**
+
+1. Where $y$ changes fast (the steep parts of the relaxation oscillation, around $t \approx 3, 10, 17$): the higher derivatives are large there, so the local error constant $\hat C_n$ is large.
+2. Reference run: 131 accepted, 36 rejected. With $\tau_{\max} = 1.5$: 138 accepted, 38 rejected; the step size recovers more slowly after the steep parts, so a few more steps. With $fac = 0.5$: 220 accepted, 0 rejected; the controller aims at $r \approx 0.5^{3} = 0.125$, i.e. much smaller steps than needed, and never overshoots. A safety factor trades rejections against wasted accuracy.
+3. Local errors of all steps are propagated and add up; the tolerance controls each step's local error, not the global error. The global error is usually proportional to the tolerance (*tolerance proportionality*), which the check verifies.
+4. Keep $r_{n-1}$ of the last accepted step in a variable; use the I controller for the first step and after rejections.

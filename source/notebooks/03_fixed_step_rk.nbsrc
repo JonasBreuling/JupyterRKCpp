@@ -1,0 +1,147 @@
+%% md
+# 03 Butcher tableaus and a generic explicit Runge-Kutta step
+
+**Time:** about 1.5 hours. **Day 2, morning.**
+
+**Goals**
+
+* store a Butcher tableau $(A, b, c)$ in a C++ `struct`,
+* implement **one** generic explicit Runge-Kutta step that works for every explicit tableau,
+* run explicit Euler, Heun and classic RK4 with constant step size.
+
+%% code
+{{BOOTSTRAP}}
+
+%% md
+## 1. Explicit Runge-Kutta methods
+
+For $\dot x = f(t, x)$, an $s$-stage Runge-Kutta method computes the step $t_n \mapsto t_{n+1} = t_n + h$ by the quadrature rule
+$$
+x_{n+1} = x_n + h \sum_{i=1}^s b_i \dot X_i ,
+$$
+with the stage derivatives $\dot X_i = f(T_i, X_i)$ at the nodes $T_i = t_n + c_i h$ and the stage values
+$$
+X_i = x_n + h \sum_{j=1}^{s} a_{ij} \dot X_j .
+$$
+The coefficients are collected in the **Butcher tableau**
+$$
+\begin{array}{c|c} c & A \\ \hline & b^T \end{array}
+$$
+If $A$ is **strictly lower triangular** ($a_{ij} = 0$ for $j \ge i$), the method is **explicit**: $X_i$ only needs $\dot X_1, \dots, \dot X_{i-1}$,
+so the stages can be computed one after another. In particular $X_1 = x_n$ and $\dot X_1 = f(t_n, x_n)$.
+
+Examples (with the consistency conditions $\sum_j a_{ij} = c_i$, $\sum_i b_i = 1$):
+$$
+\text{explicit Euler: }\;
+\begin{array}{c|c} 0 & 0 \\ \hline & 1 \end{array}
+\qquad
+\text{Heun: }\;
+\begin{array}{c|cc} 0 & 0 & 0 \\ 1 & 1 & 0 \\ \hline & \tfrac12 & \tfrac12 \end{array}
+\qquad
+\text{classic RK4: }\;
+\begin{array}{c|cccc} 0 & & & & \\ \tfrac12 & \tfrac12 & & & \\ \tfrac12 & 0 & \tfrac12 & & \\ 1 & 0 & 0 & 1 & \\ \hline & \tfrac16 & \tfrac13 & \tfrac13 & \tfrac16 \end{array}
+$$
+
+## 2. The tableau as a `struct`: `include/rk/tableau.hpp`
+
+A `struct` groups data. Members can have default values (`int p = 0;`) and member functions (`int stages() const`):
+`const` after the parameter list promises that the function does not change the object, so it can be called on a `const ButcherTableau&`.
+
+The struct already has members we only need later: `b_hat` and `p_hat` for the embedded method (notebook 05),
+`fsal` (notebook 06) and `P` for dense output (notebook 08). They stay empty for now.
+
+**Gap 1.** Fill in the tableau of classic RK4 (`A`, `b`, `c`). Euler and Heun are given as examples.
+
+<details><summary>▶ Hint</summary>
+
+`Mat::Zero(4, 4)` starts with all zeros; then set the three nonzero entries `t.A(1, 0)`, `t.A(2, 1)`, `t.A(3, 2)`. Indices start at 0, so $a_{21}$ is `A(1, 0)`.
+Write fractions as `1.0 / 6`, not `1 / 6` (integer division gives 0!).
+</details>
+
+%% md
+✏️ **Open [`include/rk/tableau.hpp`](../include/rk/tableau.hpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% md
+## 3. The generic step: `include/rk/explicit_rk.hpp`
+
+We store the stage derivatives as the **columns** of an $n \times s$ matrix $K = (\dot X_1, \dots, \dot X_s)$.
+Then the quadrature rule is a single matrix-vector product: $\sum_i b_i \dot X_i = K b$.
+
+`stage_derivatives` gets an optional pointer `const Vec* Xdot1`: if it is not `nullptr`, it is used as the first stage instead of
+evaluating $f(t_n, x_n)$ again (we need this in notebook 06; for now it is always `nullptr`). `*Xdot1` is the vector the pointer points to.
+
+**Gap 2.** Compute the stage value $X_i = x_n + h \sum_{j<i} a_{ij} \dot X_j$ (only $j < i$, the method is explicit).
+**Gap 3.** Compute the stage derivative $\dot X_i = f(T_i, X_i)$ and store it in column `i` of `K`.
+**Gap 4.** The step $x_{n+1} = x_n + h K b$.
+**Gap 5.** In `integrate_fixed`, count the evaluations of $f$: `n_eval` is the cost measure we use for all comparisons.
+
+<details><summary>▶ Hint for gaps 2 and 3</summary>
+
+```cpp
+Vec X = x;
+for (int j = 0; j < i; ++j) X += h * tab.A(i, j) * K.col(j);
+K.col(i) = f(t + tab.c(i) * h, X);
+```
+</details>
+
+%% md
+✏️ **Open [`include/rk/explicit_rk.hpp`](../include/rk/explicit_rk.hpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% md
+## 4. Check
+
+The test program checks
+
+* the consistency conditions $\sum_j a_{ij} = c_i$ and $\sum_i b_i = 1$ of all three tableaus,
+* one step on the Dahlquist test equation $\dot x = \lambda x$: the method must reproduce the Taylor polynomial of $e^{z}$, $z = h\lambda$,
+  up to order $p$, e.g. $1 + z + z^2/2 + z^3/6 + z^4/24$ for RK4,
+* a non-autonomous problem $\dot x = \cos t$ (tests that you use $T_i = t_n + c_i h$, not $t_n$),
+* the number of $f$ evaluations.
+
+%% md
+📄 **Read [`apps/test_03_fixed_step.cpp`](../apps/test_03_fixed_step.cpp)** (given, no gaps).
+
+%% code
+!cmake --build build --target test_03_fixed_step && ./build/test_03_fixed_step
+
+%% md
+## 5. Euler, Heun and RK4 on the harmonic oscillator
+
+The app integrates $\dot q = u$, $\dot u = -q$ on $[0, 20]$ with only $N = 40$ steps ($h = 0.5$) and writes one CSV file per method.
+Nothing to fill in here: run it and look at the plot.
+
+%% md
+📄 **Read [`apps/demo_03_methods.cpp`](../apps/demo_03_methods.cpp)** (given, no gaps).
+
+%% code
+!cmake --build build --target demo_03_methods && ./build/demo_03_methods
+
+%% code
+import numpy as np
+import matplotlib.pyplot as plt
+
+tt = np.linspace(0, 20, 500)
+fig, ax = plt.subplots(1, 2, figsize=(12, 4))
+for name in ["Euler", "Heun", "RK4"]:
+    d = load_csv(f"demo_03_{name}.csv")
+    ax[0].plot(d["t"], d["q"], "o-", ms=3, label=name)
+    ax[1].plot(d["q"], d["u"], "o-", ms=3, label=name)
+ax[0].plot(tt, np.cos(tt), "k--", label="exact"); ax[0].set_ylim(-3, 3)
+ax[1].plot(np.cos(tt), -np.sin(tt), "k--"); ax[1].set_xlim(-3, 3); ax[1].set_ylim(-3, 3)
+ax[0].set_xlabel("t"); ax[0].set_ylabel("q"); ax[0].legend()
+ax[1].set_xlabel("q"); ax[1].set_ylabel("u"); ax[1].set_aspect("equal")
+plt.show()
+
+%% md
+## 6. Questions
+
+1. Euler spirals outwards (energy grows, as in notebook 01). What does Heun do, and RK4? Relate this to $|R(i h)|$ for $R(z) = 1 + z + z^2/2$ and the RK4 polynomial.
+2. Heun needs two and RK4 four evaluations of $f$ per step. Is RK4 worth the price here?
+3. Write down the tableau of the explicit midpoint rule from the lecture notes. You will add it in notebook 04.
+
+%% md solution
+**Answers.**
+
+1. On $\dot x = \lambda x$ with purely imaginary $\lambda$ one step multiplies the amplitude by $|R(ih)|$. Heun: $|1 + ih - h^2/2|^2 = 1 + h^4/4 > 1$, it also spirals out, but much slower than Euler ($1 + h^2$). RK4: $|R(ih)|^2 = 1 - h^6/72 + h^8/576 < 1$ for $h = 0.5$, a very slow inward spiral; on the plot it is indistinguishable from the circle.
+2. Yes: at the same cost (e.g. RK4 with $h = 0.5$ vs Heun with $h = 0.25$) RK4 is far more accurate, see notebook 04.
+3. $c = (0, \tfrac12)$, $a_{21} = \tfrac12$, $b = (0, 1)$.

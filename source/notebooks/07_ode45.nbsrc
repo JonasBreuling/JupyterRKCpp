@@ -1,0 +1,135 @@
+%% md
+# 07 `ode45`: the Dormand-Prince pair
+
+**Time:** about 1 hour. **Day 3, morning.**
+
+**Goals**
+
+* add `ode45` by only writing down a new tableau: the driver from notebook 06 (error norm, step-size control, FSAL) stays unchanged; only the exponent becomes $1/(\min(p,\hat p)+1) = 1/5$ automatically, and the cubic Hermite dense output of notebook 08 works for it as well,
+* check the order conditions of a tableau numerically,
+* see why higher order pays off on a demanding problem, the Arenstorf orbit.
+
+%% code
+{{BOOTSTRAP}}
+
+%% md
+## 1. The Dormand-Prince 5(4) tableau
+
+Dormand and Prince (1980) constructed a 7-stage pair of orders $p = 5$ and $\hat p = 4$. It is FSAL (the last row of $A$ is $b^T$, $c_7 = 1$),
+so a step costs 6 evaluations. The step-size exponent is $1/(\min(p, \hat p) + 1) = 1/5$.
+
+$$
+\begin{array}{c|ccccccc}
+0 \\
+\tfrac15 & \tfrac15 \\
+\tfrac{3}{10} & \tfrac{3}{40} & \tfrac{9}{40} \\
+\tfrac45 & \tfrac{44}{45} & -\tfrac{56}{15} & \tfrac{32}{9} \\
+\tfrac89 & \tfrac{19372}{6561} & -\tfrac{25360}{2187} & \tfrac{64448}{6561} & -\tfrac{212}{729} \\
+1 & \tfrac{9017}{3168} & -\tfrac{355}{33} & \tfrac{46732}{5247} & \tfrac{49}{176} & -\tfrac{5103}{18656} \\
+1 & \tfrac{35}{384} & 0 & \tfrac{500}{1113} & \tfrac{125}{192} & -\tfrac{2187}{6784} & \tfrac{11}{84} \\ \hline
+& \tfrac{35}{384} & 0 & \tfrac{500}{1113} & \tfrac{125}{192} & -\tfrac{2187}{6784} & \tfrac{11}{84} & 0 \\
+& \tfrac{5179}{57600} & 0 & \tfrac{7571}{16695} & \tfrac{393}{640} & -\tfrac{92097}{339200} & \tfrac{187}{2100} & \tfrac{1}{40}
+\end{array}
+$$
+
+**Gap 1.** Set `b` (use the FSAL property instead of typing the numbers again) and `b_hat`.
+
+<details><summary>▶ Hint</summary>
+
+`t.A.row(6)` is a row vector; `.transpose()` makes it a column vector. Use `t.b_hat = Vec(7); t.b_hat << ...;` for $\hat b$.
+</details>
+
+%% md
+✏️ **Open [`include/rk/dormand_prince.hpp`](../include/rk/dormand_prince.hpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% md
+## 2. `ode23` and `ode45` with MATLAB-like names
+
+**Gap 2.** One line: `ode45` calls `solve_ivp` with the Dormand-Prince tableau.
+
+%% md
+✏️ **Open [`include/rk/ode.hpp`](../include/rk/ode.hpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% md
+## 3. Order conditions
+
+With the consistency conditions $\sum_j a_{ij} = c_i$ (which we check separately), a Runge-Kutta method has order $p \ge 4$ if and only if
+(in vector notation, element-wise products $c^2 = c \cdot c$)
+
+| order | conditions |
+|---|---|
+| 1 | $b^T \mathbb{1} = 1$ |
+| 2 | $b^T c = \tfrac12$ |
+| 3 | $b^T c^2 = \tfrac13$, $\quad b^T A c = \tfrac16$ |
+| 4 | $b^T c^3 = \tfrac14$, $\quad b^T (c \cdot A c) = \tfrac18$, $\quad b^T A c^2 = \tfrac1{12}$, $\quad b^T A A c = \tfrac1{24}$ |
+
+Each condition belongs to one rooted tree (lecture, Section 3.2). Order 5 needs 9 more conditions; we trust Dormand and Prince for those
+and verify order 5 numerically in notebook 10.
+
+**Gap 3.** Complete the function that returns the residuals (left minus right side) of the 8 conditions.
+
+<details><summary>▶ Hint</summary>
+
+`c.array().square().matrix()` is $c^2$ as a vector, `c.cwiseProduct(A * c)` is $c \cdot Ac$, and `b.dot(v)` is $b^T v$.
+</details>
+
+%% md
+✏️ **Open [`apps/test_07_ode45.cpp`](../apps/test_07_ode45.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% code
+!cmake --build build --target test_07_ode45 && ./build/test_07_ode45
+
+%% md
+## 4. The Arenstorf orbit
+
+A satellite in the plane of earth and moon (restricted three-body problem, rotating frame, moon mass ratio $\mu = 0.012277471$, $\mu' = 1 - \mu$):
+$$
+\ddot y_1 = y_1 + 2 \dot y_2 - \mu' \frac{y_1 + \mu}{D_1} - \mu \frac{y_1 - \mu'}{D_2}, \qquad
+\ddot y_2 = y_2 - 2 \dot y_1 - \mu' \frac{y_2}{D_1} - \mu \frac{y_2}{D_2},
+$$
+$$
+D_1 = \bigl((y_1 + \mu)^2 + y_2^2\bigr)^{3/2}, \qquad D_2 = \bigl((y_1 - \mu')^2 + y_2^2\bigr)^{3/2} .
+$$
+With $y(0) = (0.994, 0)$, $\dot y(0) = (0, -2.00158510637908252240537862224)$ the orbit is **periodic** with period
+$T = 17.0652165601579625588917206249$: the error $\|x(T) - x(0)\|$ is a cheap, exact accuracy measure. Near the earth and the moon the satellite is fast and
+the steps must be small, in between they can be large. This was the showcase for step-size control in Hairer, Nørsett and Wanner.
+
+**Gap 4.** The right-hand side, with $x = (y_1, y_2, \dot y_1, \dot y_2)$.
+
+%% md
+✏️ **Open [`apps/arenstorf.cpp`](../apps/arenstorf.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% code
+!cmake --build build --target arenstorf && ./build/arenstorf
+
+%% code
+import numpy as np
+import matplotlib.pyplot as plt
+
+d23, d45 = load_csv("arenstorf_ode23.csv"), load_csv("arenstorf_ode45.csv")
+x0 = np.array([0.994, 0, 0, -2.00158510637908252240537862224])
+e45 = np.linalg.norm([d45[k][-1] - x0[i] for i, k in enumerate(["y1", "y2", "v1", "v2"])])
+check(e45 < 1e-3, f"ode45 closes the orbit, |x(T) - x(0)| = {e45:.1e}")
+fig, ax = plt.subplots(1, 2, figsize=(13, 5))
+ax[0].plot(d45["y1"], d45["y2"], ".-", ms=4, label=f"ode45 ({len(d45) - 1} steps)")
+ax[0].plot(d23["y1"], d23["y2"], "-", lw=0.8, label=f"ode23 ({len(d23) - 1} steps)")
+ax[0].plot([-0.012277471], [0], "bo", ms=10, label="earth"); ax[0].plot([1 - 0.012277471], [0], "o", color="gray", label="moon")
+ax[0].set_aspect("equal"); ax[0].legend(); ax[0].set_xlabel("$y_1$"); ax[0].set_ylabel("$y_2$")
+ax[1].semilogy(d23["t"][:-1], np.diff(d23["t"]), label="ode23")
+ax[1].semilogy(d45["t"][:-1], np.diff(d45["t"]), label="ode45")
+ax[1].set_xlabel("t"); ax[1].set_ylabel("step size"); ax[1].legend()
+plt.show()
+
+%% md
+## 5. Questions
+
+1. How many evaluations of $f$ do `ode23` and `ode45` need for the same tolerance? Which one is more accurate?
+2. Run both with the default tolerances ($rtol = 10^{-3}$, $atol = 10^{-6}$). What does the orbit look like now?
+3. Why is $\hat b$ of Dormand-Prince "only" of order 4, although it has 7 stages?
+
+%% md solution
+**Answers.**
+
+1. At $rtol = atol = 10^{-8}$: `ode23` needs about 11500 evaluations (3821 steps) and ends $5 \cdot 10^{-4}$ away from $x(0)$; `ode45` needs about 2100 evaluations (320 steps) for $1.6 \cdot 10^{-4}$. Five times cheaper and still more accurate.
+2. With loose tolerances both lose the orbit: the satellite does not return, the error of each close encounter with the earth is amplified (the problem is very sensitive).
+3. The embedded method only has to provide an error estimate. Its weights are chosen to minimize the error constant of the order-5 method $b$ (Dormand and Prince optimized $b$, not $\hat b$), with $\hat p = 4$ so that the difference is an $O(h^5)$ estimate.

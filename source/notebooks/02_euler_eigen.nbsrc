@@ -1,0 +1,176 @@
+%% md
+# 02 Eigen via CMake `FetchContent`: a generic explicit Euler method
+
+**Time:** about 1.5 hours. **Day 1, afternoon.**
+
+**Goals**
+
+* pull the linear algebra library **Eigen** into the build with CMake `FetchContent`,
+* use `Eigen::VectorXd` and `Eigen::MatrixXd` for state vectors and matrices,
+* pass the right-hand side $f(t, x)$ of $\dot x = f(t, x)$ as a **lambda**, stored in a `std::function`,
+* write an explicit Euler method that works for **any** system size.
+
+From now on we work in the main CMake project of this repository: the `CMakeLists.txt` in the top folder,
+the solver headers in `include/rk/`, and one program per file in `apps/`. All these files already exist; the gaps are marked `TODO (gap N)`.
+
+%% code
+{{BOOTSTRAP}}
+
+%% md
+## 1. The course project: `CMakeLists.txt`
+
+### Why not just g++?
+
+Eigen is not installed on the system. By hand you would download it, unpack it somewhere and tell the compiler where the headers are:
+```
+g++ -std=c++17 -O2 -I /path/to/eigen-3.4.0 apps/eigen_tour.cpp -I include -o eigen_tour
+```
+Everybody on the team would need the same version in the same place. CMake's `FetchContent` automates exactly this.
+
+Eigen is a header-only C++ library: there is nothing to compile, the compiler only needs to find its headers.
+`FetchContent` downloads a pinned release when CMake configures the project and makes the CMake target `Eigen3::Eigen` available.
+Linking our own target against `Eigen3::Eigen` adds Eigen's include folder to every compile command.
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(eigen URL https://.../eigen-3.4.0.tar.gz URL_HASH SHA256=...)   # what and where
+FetchContent_MakeAvailable(eigen)                                                    # download + add_subdirectory
+target_link_libraries(<our target> <PUBLIC|PRIVATE|INTERFACE> Eigen3::Eigen)         # use it
+```
+
+Our solver will consist only of headers, too. A header-only library is an `INTERFACE` library in CMake:
+it has no sources, only *usage requirements* (include folder, dependencies) that are passed on to everyone who links to it.
+At the end, the file creates one executable for every `apps/*.cpp` file, so new programs need no change of the `CMakeLists.txt`.
+
+**Gap 1.** Make Eigen available after it is declared.
+**Gap 2.** Let the library `rk` pass Eigen on to its users.
+
+<details><summary>▶ Hint</summary>
+
+`FetchContent_MakeAvailable(eigen)` and `target_link_libraries(rk INTERFACE Eigen3::Eigen)`.
+</details>
+
+%% md
+✏️ **Open [`CMakeLists.txt`](../CMakeLists.txt) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+Then **configure** the project once, in the terminal, from the top folder of the repository (the first time this downloads Eigen):
+```
+cmake -S . -B build -G Ninja
+```
+`-S .` is the source folder (where `CMakeLists.txt` is), `-B build` the build folder, `-G Ninja` the build tool.
+From now on one command builds a program, and CMake re-configures by itself when `CMakeLists.txt` changes:
+```
+cmake --build build --target eigen_tour     # compile (only what changed)
+./build/eigen_tour                          # run
+```
+You can type these commands in the terminal (recommended) or run the cells below, which do the same with `!`.
+
+%% code
+!cmake -S . -B build -G Ninja
+
+%% md
+## 2. Common types: `include/rk/types.hpp`
+
+This header is given. Read it: it introduces short names for the Eigen types and the type of a right-hand side.
+
+* `#pragma once` makes sure the header is pasted only once per source file, even if it is included several times.
+* `namespace rk { ... }` puts our names into their own namespace; outside you write `rk::Vec` (or `using namespace rk;` inside an app).
+* `using Vec = Eigen::VectorXd;` is a type alias: a column vector of `double` whose size is chosen at run time.
+* `std::function<Vec(double, const Vec&)>` can hold *anything callable* that takes a `double` and a vector and returns a vector: a normal function, or a lambda.
+* `const Vec&` is a **reference to const**: the function sees the caller's vector without copying it and promises not to change it. Pass large objects like this.
+
+%% md
+📄 **Read [`include/rk/types.hpp`](../include/rk/types.hpp)** (given, no gaps).
+
+%% md
+The second given header writes time series to CSV files, which we plot with Python.
+
+%% md
+📄 **Read [`include/rk/io.hpp`](../include/rk/io.hpp)** (given, no gaps).
+
+%% md
+Functions defined in a header must be marked `inline`; otherwise every `.cpp` file that includes the header
+would contain its own copy and the linker would complain about multiple definitions.
+
+## 3. A short Eigen tour
+
+| Code | Meaning |
+|---|---|
+| `Vec x(3); x << 1, 2, 3;` | vector of size 3, filled with the comma initializer |
+| `Vec::Zero(n)`, `Vec::Ones(n)`, `Mat::Identity(n, n)` | special vectors and matrices |
+| `x(i)`, `A(i, j)` | element access (indices start at 0) |
+| `A * x`, `x + 2.0 * y`, `x.dot(y)`, `x.norm()`, `A.transpose()` | linear algebra as in the formulas |
+| `x.head(2)`, `x.tail(2)`, `A.col(j)`, `A.row(i)`, `A.block(i, j, p, q)` | views on parts (can be assigned to) |
+| `x.cwiseAbs()`, `x.array() / y.array()`, `x.array().square().mean()` | element-wise operations go through `.array()` |
+| `A.partialPivLu().solve(b)` | solve $A y = b$ with an LU decomposition |
+
+**Expression templates and `auto`.** `A * x + y` does not compute anything yet; it builds a small *expression object* that is evaluated when you
+assign it to a `Vec`. This avoids temporaries, but it means that `auto z = A * x + y;` stores the expression, not the result.
+If `x` changes later, `z` changes too, and if `x` was a temporary, `z` refers to destroyed memory. **Rule for this course: never use `auto`
+for Eigen results; write `Vec z = ...;` or `Mat B = ...;`.**
+
+**Gap 3.** Fill in the three lines in `eigen_tour.cpp`. The program checks its own results.
+
+%% md
+✏️ **Open [`apps/eigen_tour.cpp`](../apps/eigen_tour.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% code
+!cmake --build build --target eigen_tour && ./build/eigen_tour
+
+%% md
+## 4. A generic explicit Euler method
+
+`explicit_euler` takes the right-hand side `f`, the interval $[t_0, t_1]$, the initial value $x_0$ and the number of steps $N$,
+and returns all $x_n$ in a `std::vector<Vec>`. It does not know which ODE it solves: the ODE is passed in as `f`.
+
+A **lambda** is an unnamed function written inline:
+
+```cpp
+const double omega = 2.0;
+Rhs f = [omega](double t, const Vec& x) -> Vec {   // [omega]: copy omega into the lambda ("capture")
+    Vec xdot(2);
+    xdot << x(1), -omega * omega * x(0);
+    return xdot;
+};
+Vec v = f(0.0, x0);                                // call it like a function
+```
+
+`[=]` captures all used variables by copy, `[&]` by reference (careful: the lambda must not outlive them).
+
+**Gap 4.** The Euler step $x_{n+1} = x_n + h f(t_n, x_n)$.
+**Gap 5.** The right-hand side of the harmonic oscillator $\dot q = u$, $m \dot u = -k q$ as a lambda, with $x = (q, u)$.
+
+The program compares with the exact Euler iterates: for the oscillator one Euler step is the matrix
+$G = \begin{pmatrix} 1 & h \\ -h k/m & 1 \end{pmatrix}$, so $x_N = G^N x_0$. For the Dahlquist test equation $\dot x = \lambda x$ we get $x_N = (1 + h\lambda)^N x_0$.
+
+%% md
+✏️ **Open [`apps/euler_eigen.cpp`](../apps/euler_eigen.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% code
+!cmake --build build --target euler_eigen && ./build/euler_eigen
+
+%% code
+import numpy as np
+import matplotlib.pyplot as plt
+
+d = load_csv("euler_eigen.csv")
+omega = 2.0
+fig, ax = plt.subplots(figsize=(8, 3.5))
+ax.plot(d["t"], d["q"], label="Euler")
+ax.plot(d["t"], np.cos(omega * d["t"]), "k--", label=r"exact $\cos(\omega t)$")
+ax.set_xlabel("t"); ax.set_ylabel("q"); ax.legend()
+plt.show()
+
+%% md
+## 5. Questions
+
+1. Why is `f` passed as `const Rhs&` and not as `Rhs`?
+2. Write the lambda for the **van der Pol** oscillator $\ddot y = \mu (1 - y^2) \dot y - y$ as a first-order system (you will need it later).
+3. Try `auto x1 = x[0] + h * f(0.0, x[0]);` and print `x1`. It works here, but why is it still risky (think about the lifetime of the temporary vector returned by `f`)?
+
+%% md solution
+**Answers.**
+
+1. A `std::function` may hold captured data; passing by value would copy it on every call. `const&` avoids the copy and documents that `explicit_euler` does not change `f`.
+2. `Rhs vdp = [mu](double, const Vec& x) -> Vec { Vec d(2); d << x(1), mu * (1 - x(0) * x(0)) * x(1) - x(0); return d; };`
+3. `auto` keeps the unevaluated expression `x[0] + h * (temporary)`. The temporary returned by `f` is destroyed at the end of the statement, so evaluating `x1` later reads freed memory (undefined behaviour). `Vec x1 = ...` evaluates immediately.

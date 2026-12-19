@@ -1,0 +1,150 @@
+%% md
+# 11 Bonus: constrained mechanical systems (DAEs) with closed-form solutions
+
+**Time:** about 2 hours. **Bonus** (or day 4/5 in the longer variant of the course).
+
+**Goals**
+
+* integrate a differential-algebraic equation (DAE) with your explicit `ode45` after **index reduction**,
+* solve the **saddle-point system** for accelerations and Lagrange multipliers in every evaluation,
+* observe **constraint drift** and reduce it with **Baumgarte stabilization**,
+* validate against two closed-form solutions from the DAE lecture notes: the particle on a circular track (Example 1.16, Exercise 1.6) and the knife edge (Example 2.14, Exercise 2.4).
+
+%% code
+{{BOOTSTRAP}}
+
+%% md
+## 1. From the index-3 DAE to an ODE with a linear solve
+
+A mechanical system with generalized coordinates $q$, velocities $u$, symmetric positive definite mass matrix $M(t, q)$, forces $h(t, q, u)$
+and holonomic constraints $g(t, q) = 0$ (with $W(t, q)^T = \partial g / \partial q$) reads
+$$
+\dot q = u, \qquad M(t, q)\,\dot u = h(t, q, u) + W(t, q)\,\lambda, \qquad 0 = g(t, q) .
+$$
+This is a DAE of **index 3**: an explicit method cannot be applied directly, since there is no equation for $\lambda$.
+Differentiating the constraint twice gives the hidden constraints
+$$
+0 = \dot g = W^T u + \chi, \qquad 0 = \ddot g = W^T \dot u + \zeta(t, q, u) ,
+$$
+and replacing $g = 0$ by $\ddot g = 0$ gives an **index-1** system. In every evaluation we solve the linear **saddle-point system**
+$$
+\begin{pmatrix} M & -W \\ W^T & 0 \end{pmatrix}
+\begin{pmatrix} \dot u \\ \lambda \end{pmatrix}
+=
+\begin{pmatrix} h \\ -\zeta \end{pmatrix}
+$$
+for $\dot u$ and $\lambda$, and feed $\dot x = (u, \dot u)$ to the ODE solver (equation (1.14) of the notes).
+The matrix is regular if $M$ is positive definite and $W$ has full column rank, but it is **indefinite**: use LU, not Cholesky.
+
+**Constraint drift.** The ODE solution only satisfies $\ddot g = 0$. Integration errors are integrated twice, so $g$ drifts away from zero.
+**Baumgarte stabilization** enforces $\ddot g + 2\alpha \dot g + \beta^2 g = 0$ instead, i.e. replaces $\zeta$ by $\zeta + 2\alpha\dot g + \beta^2 g$:
+the constraint error now obeys a damped oscillator and decays. $\alpha = \beta$ gives critical damping.
+
+**Gap 1.** Assemble and solve the saddle-point system in `saddle_point_solve`.
+
+<details><summary>▶ Hint</summary>
+
+`B.topLeftCorner(nq, nq) = M; B.topRightCorner(nq, nl) = -W; B.bottomLeftCorner(nl, nq) = W.transpose();`
+and the right-hand side `r << h, -zeta;`. Then `B.partialPivLu().solve(r)`.
+</details>
+
+%% md
+✏️ **Open [`include/rk/saddle_point.hpp`](../include/rk/saddle_point.hpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% md
+## 2. Particle on a circular track (index 3)
+
+A particle of mass $m = 1$ with Cartesian coordinates $q = (x, y)$ moves on the unit circle, $g = \tfrac12 (x^2 + y^2 - 1)$, driven by a tangential force $F(t)$:
+$$
+W = \begin{pmatrix} x \\ y \end{pmatrix}, \quad
+h = \frac{F(t)}{\sqrt{x^2 + y^2}} \begin{pmatrix} -y \\ x \end{pmatrix}, \quad
+\dot g = x u + y v, \quad
+\zeta = u^2 + v^2 .
+$$
+**Closed form** (Exercise 1.6): for $x = \cos\varphi(t)$, $y = \sin\varphi(t)$ one finds $\lambda = -\dot\varphi^2$ and $F = \ddot\varphi$.
+With $\varphi(t) = \omega \sin t$, $\omega = 2\pi$ we have $F(t) = -\omega \sin t$, initial values $q_0 = (1, 0)$, $u_0 = (0, \omega)$, and
+$\lambda(t) = -\omega^2 \cos^2 t$.
+
+**Gap 2.** The right-hand side: $h$, $W$ and the (Baumgarte-stabilized) $\zeta$, then $\dot x = (u, \dot u)$.
+
+%% md
+✏️ **Open [`apps/dae_particle.cpp`](../apps/dae_particle.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% code
+!cmake --build build --target dae_particle && ./build/dae_particle
+
+%% code
+import numpy as np
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots(1, 3, figsize=(15, 3.8))
+res = {}
+for name in ["plain", "baumgarte"]:
+    d = load_csv(f"particle_{name}.csv")
+    res[name] = d
+    ax[0].semilogy(d["t"], np.abs(d["g"]) + 1e-17, label=name)
+    ax[1].semilogy(d["t"], np.abs(d["gdot"]) + 1e-17, label=name)
+    ax[2].semilogy(d["t"], d["err_q"] + 1e-17, label=name)
+for a, title in zip(ax, ["|g| (position constraint)", "|ġ| (velocity constraint)", "error of q vs closed form"]):
+    a.set_title(title); a.set_xlabel("t"); a.legend()
+plt.show()
+check(np.abs(res["baumgarte"]["g"][-1]) < 0.1 * np.abs(res["plain"]["g"][-1]),
+      "Baumgarte reduces the constraint drift at t1 by more than a factor 10")
+
+%% md
+## 3. The knife edge (nonholonomic, index 2)
+
+A knife edge (skate) with mass $m$ and moment of inertia $\theta$ slides on a plane inclined by the angle $\alpha_s$ (called $\alpha$ in the notes; here $\alpha_s$
+to avoid a clash with the Baumgarte gain). Coordinates $q = (x, y, \varphi)$, velocities $u = (u, v, \omega)$, $M = \operatorname{diag}(m, m, \theta)$,
+$h = (0,\, m g \sin\alpha_s,\, 0)$. It may only move in the direction of the blade: the **velocity** constraint
+$$
+0 = \gamma(q, u) = v \sin\varphi - u \cos\varphi = w(q)^T u, \qquad w(q) = (-\cos\varphi, \sin\varphi, 0)^T,
+\qquad M \dot u = h + w \lambda .
+$$
+This is an index-2 DAE. One differentiation, $\dot\gamma = w^T \dot u + \dot w^T u = 0$ with $\dot w^T u = \omega (u \sin\varphi + v \cos\varphi)$, gives the same
+saddle-point system with $W = w$ and $\zeta = \dot w^T u$.
+
+**Closed form** (Exercise 2.4): for $t_0 = 0$, $x = \dot x = y = \dot y = \varphi = 0$, $\dot\varphi = \Omega$,
+$$
+\varphi = \Omega t, \quad
+x = \frac{g \sin\alpha_s}{\Omega} \Bigl(\frac t2 - \frac{\sin 2\Omega t}{4\Omega}\Bigr), \quad
+y = \frac{g\sin\alpha_s}{2\Omega^2} \sin^2(\Omega t), \quad
+\lambda = -2 m g \sin\alpha_s \sin(\Omega t) .
+$$
+
+**Gap 3.** $W$, $h$ and $\zeta$ of the knife edge.
+
+%% md
+✏️ **Open [`apps/dae_knife.cpp`](../apps/dae_knife.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
+
+%% code
+!cmake --build build --target dae_knife && ./build/dae_knife
+
+%% code
+d = load_csv("knife.csv")
+tt = np.linspace(0, 4 * np.pi, 400); c = 9.81 * np.sin(np.radians(35))
+fig, ax = plt.subplots(1, 2, figsize=(12, 4))
+ax[0].plot(c * (tt / 2 - np.sin(2 * tt) / 4), c / 2 * np.sin(tt) ** 2, "k--", label="closed form")
+ax[0].plot(d["x"], d["y"], "o", ms=3, label="ode45 steps")
+ax[0].set_xlabel("x"); ax[0].set_ylabel("y (downhill)"); ax[0].invert_yaxis(); ax[0].legend()
+ax[1].semilogy(d["t"], np.abs(d["gamma"]) + 1e-17, label=r"$|\gamma|$ (constraint)")
+ax[1].semilogy(d["t"], d["err_q"] + 1e-17, label="error of q")
+ax[1].semilogy(d["t"], np.abs(d["err_lambda"]) + 1e-17, label=r"error of $\lambda$")
+ax[1].set_xlabel("t"); ax[1].legend()
+plt.show()
+
+%% md
+## 4. Questions
+
+1. Why does $|g|$ of the unstabilized particle grow over time while $|\dot g|$ stays smaller? How fast would you expect the growth to be?
+2. Try Baumgarte gains $1$, $10$, $100$, $1000$. What happens to the drift and to the number of steps? Why does a large gain make the problem stiff?
+3. The knife edge has only a velocity constraint. Which quantity drifts there, and does the position drift too?
+4. Name two alternatives to Baumgarte stabilization from the lecture notes (Section 2.5) and say in one sentence what each does.
+
+%% md solution
+**Answers.**
+
+1. $\ddot g = 0$ is enforced up to the integration error $\delta$ per step; integrating once gives a $\dot g$ error that grows like $t\,\delta$, integrating twice a $g$ error that grows like $t^2 \delta$. So $|g|$ drifts faster.
+2. Larger gains pull the constraint back faster, so the drift becomes smaller, up to a point. But the constraint error now obeys $\ddot e + 2\alpha\dot e + \alpha^2 e = 0$, with eigenvalues $-\alpha$; for large $\alpha$ the explicit method must take $h \lesssim 3.3/\alpha$ (stiffness, notebook 10), so the number of steps grows.
+3. The velocity constraint $\gamma = w^T u$ drifts (it is only enforced on acceleration level). There is no position constraint, so nothing else can drift, but the trajectory error accumulates through $\gamma \neq 0$.
+4. Gear's method / GGL (Gear–Gupta–Leimkuhler, *stabilized index 2*): add $\partial g/\partial q^T \mu$ to $\dot q = u$ and enforce $g = 0$ and $\dot g = 0$ simultaneously, so both constraints hold up to machine precision. Projection: after each step, project $(q, u)$ back onto the constraint manifold $g = 0$, $\dot g = 0$.
