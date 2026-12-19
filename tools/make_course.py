@@ -61,6 +61,22 @@ def transform(text, flavor):
     return "\n".join(out)
 
 
+FILE_REF = re.compile(r"(?<![\[/])`((?:include|apps|basics|notebooks)/[\w./-]+\.(?:hpp|cpp|txt|py))`(?!\]|\()")
+
+
+def linkify(text):
+    """Turn `include/rk/x.hpp` etc. into clickable links that open the file in the editor."""
+    def repl(m):
+        rel = m.group(1)
+        return f"[`{rel}`](../{rel})" if (SRC_CODE / rel).exists() or (ROOT / rel).exists() else m.group(0)
+    out, in_fence = [], False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            in_fence = not in_fence
+        out.append(line if in_fence else FILE_REF.sub(repl, line))
+    return "\n".join(out)
+
+
 def parse(path):
     cells, cur = [], None
     for line in path.read_text().split("\n"):
@@ -82,7 +98,7 @@ def build_notebook(path, flavor, nxt):
         text = "\n".join(c["lines"]).strip("\n").replace("{{BOOTSTRAP}}", BOOTSTRAP)
         text = transform(text, flavor)
         if c["type"] == "md":
-            nb.cells.append(nbf.v4.new_markdown_cell(text))
+            nb.cells.append(nbf.v4.new_markdown_cell(linkify(text)))
         elif c["type"] == "terminal":   # commands to type in the terminal, shown with a Copy button
             run = ", run=True" if flavor == "solution" else ""
             nb.cells.append(nbf.v4.new_code_cell(f'terminal(r"""\n{text}\n"""{run})'))
