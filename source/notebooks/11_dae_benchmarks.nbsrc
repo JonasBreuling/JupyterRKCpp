@@ -35,12 +35,12 @@ $$
 $$
 for $\dot u$ and $\lambda$, and feed $\dot x = (u, \dot u)$ to the ODE solver (equation (1.14) of the notes).
 The matrix is regular if $M$ is positive definite and $W$ has full column rank, but it is **indefinite**, so Cholesky is not possible.
-Multiplying the second unknown by $-1$ makes it **symmetric**:
+Multiplying the second (constraint) row by $-1$ makes it **symmetric**:
 $$
-\begin{pmatrix} M & W \\ W^T & 0 \end{pmatrix}
-\begin{pmatrix} \dot u \\ -\lambda \end{pmatrix}
+\begin{pmatrix} M & -W \\ -W^T & 0 \end{pmatrix}
+\begin{pmatrix} \dot u \\ \lambda \end{pmatrix}
 =
-\begin{pmatrix} h \\ -\zeta \end{pmatrix} .
+\begin{pmatrix} h \\ \zeta \end{pmatrix} .
 $$
 With $\dot u$ first and $\lambda$ last, an $LDL^T$ decomposition **without any pivoting** (natural ordering) exists: eliminating $\dot u$ first gives the
 positive pivots of $M$, and what remains is the Schur complement $-W^T M^{-1} W$, which is negative definite because $W$ has full rank.
@@ -57,8 +57,8 @@ the constraint error now obeys a damped oscillator and decays. $\alpha = \beta$ 
 
 <details><summary>Hint</summary>
 
-`B.topLeftCorner(nq, nq) = M; B.topRightCorner(nq, nl) = -W; B.bottomLeftCorner(nl, nq) = W.transpose();`
-and the right-hand side `r << h, -zeta;`. Then `B.partialPivLu().solve(r)`.
+`B.topLeftCorner(nq, nq) = M; B.topRightCorner(nq, nl) = -W; B.bottomLeftCorner(nl, nq) = -W.transpose();`
+and the right-hand side `r << h, zeta;`.
 </details>
 
 %% md
@@ -175,13 +175,13 @@ for (int j = 0; j < M.outerSize(); ++j)
 2. Larger gains pull the constraint back faster, so the drift becomes smaller, up to a point. But the constraint error now obeys $\ddot e + 2\alpha\dot e + \alpha^2 e = 0$, with eigenvalues $-\alpha$; for large $\alpha$ the explicit method must take $h \lesssim 3.3/\alpha$ (stiffness, notebook 10), so the number of steps grows.
 3. The velocity constraint $\gamma = w^T u$ drifts (it is only enforced on acceleration level). There is no position constraint, so nothing else can drift, but the trajectory error accumulates through $\gamma \neq 0$.
 4. Gear's method / GGL (Gear–Gupta–Leimkuhler, *stabilized index 2*): add $\partial g/\partial q^T \mu$ to $\dot q = u$ and enforce $g = 0$ and $\dot g = 0$ simultaneously, so both constraints hold up to machine precision. Projection: after each step, project $(q, u)$ back onto the constraint manifold $g = 0$, $\dot g = 0$.
-5. Only the lower triangle: $M$ (its lower part would suffice) and $W^T$ in the bottom left block; the upper right $W$ is never read.
+5. Only the lower triangle: $M$ (its lower part would suffice) and $-W^T$ in the bottom left block; the upper right $-W$ is never read.
 ```c++
 std::vector<Eigen::Triplet<double>> trip;
 for (int j = 0; j < M.outerSize(); ++j)
     for (SpMat::InnerIterator it(M, j); it; ++it) trip.emplace_back(it.row(), it.col(), it.value());
 for (int j = 0; j < W.outerSize(); ++j)
-    for (SpMat::InnerIterator it(W, j); it; ++it) trip.emplace_back(nq + it.col(), it.row(), it.value());  // W^T
+    for (SpMat::InnerIterator it(W, j); it; ++it) trip.emplace_back(nq + it.col(), it.row(), -it.value());  // -W^T
 SpMat B(nq + nl, nq + nl);
 B.setFromTriplets(trip.begin(), trip.end());
 Eigen::SimplicialLDLT<SpMat, Eigen::Lower, Eigen::NaturalOrdering<SpMat::StorageIndex>> ldlt(B);
