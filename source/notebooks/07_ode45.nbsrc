@@ -63,7 +63,7 @@ With the consistency conditions $\sum_j a_{ij} = c_i$ (which we check separately
 | 3 | $b^T c^2 = \tfrac13$, $\quad b^T A c = \tfrac16$ |
 | 4 | $b^T c^3 = \tfrac14$, $\quad b^T (c \cdot A c) = \tfrac18$, $\quad b^T A c^2 = \tfrac1{12}$, $\quad b^T A A c = \tfrac1{24}$ |
 
-Each condition belongs to one rooted tree (lecture, Section 3.2). Order 5 needs 9 more conditions; we trust Dormand and Prince for those
+Each condition belongs to one rooted tree (see the handout). Order 5 needs 9 more conditions; we trust Dormand and Prince for those
 and verify order 5 numerically in notebook 10.
 
 **Gap 3.** Complete the function that returns the residuals (left minus right side) of the 8 conditions.
@@ -125,11 +125,11 @@ plt.show()
 
 1. How many evaluations of $f$ do `ode23` and `ode45` need for the same tolerance? Which one is more accurate?
 2. Run both with the default tolerances ($rtol = 10^{-3}$, $atol = 10^{-6}$). What does the orbit look like now?
-3. Why is $\hat b$ of Dormand-Prince "only" of order 4, although it has 7 stages?
+3. Dormand and Prince chose the coefficients so that the propagated order-5 solution ($b$) is as accurate as possible; $\hat b$ is only used for the error estimate. Why is order $\hat p = 4$ enough for that purpose? (What is the order of $err = x_{n+1} - \hat x_{n+1}$, and whose local error does it estimate?)
 
 %% md solution
 **Answers.**
 
 1. At $rtol = atol = 10^{-8}$: `ode23` needs about 11500 evaluations (3821 steps) and ends $5 \cdot 10^{-4}$ away from $x(0)$; `ode45` needs about 2100 evaluations (320 steps) for $1.6 \cdot 10^{-4}$. Five times cheaper and still more accurate.
 2. With loose tolerances both lose the orbit: the satellite does not return, the error of each close encounter with the earth is amplified (the problem is very sensitive).
-3. The embedded method only has to provide an error estimate. Its weights are chosen to minimize the error constant of the order-5 method $b$ (Dormand and Prince optimized $b$, not $\hat b$), with $\hat p = 4$ so that the difference is an $O(h^5)$ estimate.
+3. $err = x_{n+1} - \hat x_{n+1} = O(h^5)$ is dominated by the local error of $\hat x_{n+1}$ (order 4, local error $O(h^5)$), because the local error of $x_{n+1}$ is $O(h^6)$. So err is a reliable estimate of the lower-order local error, which is all the step-size control needs; a higher $\hat p$ would only cost more stages or constrain $b$.

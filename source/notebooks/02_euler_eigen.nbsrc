@@ -213,7 +213,7 @@ plt.show()
 %% md
 ## 5. Questions
 
-1. Why is `f` passed as `const Rhs&` and not as `Rhs`?
+1. A `std::function` such as `Rhs` stores the lambda together with everything the lambda captured (this can be a large matrix). Passing an argument by value (`Rhs f`) makes a copy of it, passing it by reference (`const Rhs& f`) does not. Why is `f` passed as `const Rhs&`, and what does the `const` promise?
 2. Write the lambda for the **van der Pol** oscillator $\ddot y = \mu (1 - y^2) \dot y - y$ as a first-order system (you will need it later).
 3. Try `auto x1 = x[0] + h * f(0.0, x[0]);` and print `x1`. It works here, but why is it still risky (think about the lifetime of the temporary vector returned by `f`)?
 

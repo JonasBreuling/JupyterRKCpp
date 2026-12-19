@@ -8,7 +8,7 @@
 * integrate a differential-algebraic equation (DAE) with your explicit `ode45` after **index reduction**,
 * solve the **saddle-point system** for accelerations and Lagrange multipliers in every evaluation,
 * observe **constraint drift** and reduce it with **Baumgarte stabilization**,
-* validate against two closed-form solutions from the DAE lecture notes: the particle on a circular track (Example 1.16, Exercise 1.6) and the knife edge (Example 2.14, Exercise 2.4).
+* validate against two closed-form solutions the particle on a circular track and the knife edge on an inclined plane.
 
 %% code
 {{BOOTSTRAP}}
@@ -33,7 +33,7 @@ $$
 =
 \begin{pmatrix} h \\ -\zeta \end{pmatrix}
 $$
-for $\dot u$ and $\lambda$, and feed $\dot x = (u, \dot u)$ to the ODE solver (equation (1.14) of the notes).
+for $\dot u$ and $\lambda$, and feed $\dot x = (u, \dot u)$ to the ODE solver.
 The matrix is regular if $M$ is positive definite and $W$ has full column rank, but it is **indefinite**, so Cholesky is not possible.
 Multiplying the second (constraint) row by $-1$ makes it **symmetric**:
 $$
@@ -74,7 +74,7 @@ h = \frac{F(t)}{\sqrt{x^2 + y^2}} \begin{pmatrix} -y \\ x \end{pmatrix}, \quad
 \dot g = x u + y v, \quad
 \zeta = u^2 + v^2 .
 $$
-**Closed form** (Exercise 1.6): for $x = \cos\varphi(t)$, $y = \sin\varphi(t)$ one finds $\lambda = -\dot\varphi^2$ and $F = \ddot\varphi$.
+**Closed form**: for $x = \cos\varphi(t)$, $y = \sin\varphi(t)$ one finds $\lambda = -\dot\varphi^2$ and $F = \ddot\varphi$.
 With $\varphi(t) = \omega \sin t$, $\omega = 2\pi$ we have $F(t) = -\omega \sin t$, initial values $q_0 = (1, 0)$, $u_0 = (0, \omega)$, and
 $\lambda(t) = -\omega^2 \cos^2 t$.
 
@@ -107,8 +107,7 @@ check(np.abs(res["baumgarte"]["g"][-1]) < 0.1 * np.abs(res["plain"]["g"][-1]),
 %% md
 ## 3. The knife edge (nonholonomic, index 2)
 
-A knife edge (skate) with mass $m$ and moment of inertia $\theta$ slides on a plane inclined by the angle $\alpha_s$ (called $\alpha$ in the notes; here $\alpha_s$
-to avoid a clash with the Baumgarte gain). Coordinates $q = (x, y, \varphi)$, velocities $u = (u, v, \omega)$, $M = \operatorname{diag}(m, m, \theta)$,
+A knife edge (skate) with mass $m$ and moment of inertia $\theta$ slides on a plane inclined by the angle $\alpha_s$ ($\alpha_s$, to avoid a clash with the Baumgarte gain $\alpha$). Coordinates $q = (x, y, \varphi)$, velocities $u = (u, v, \omega)$, $M = \operatorname{diag}(m, m, \theta)$,
 $h = (0,\, m g \sin\alpha_s,\, 0)$. It may only move in the direction of the blade: the **velocity** constraint
 $$
 0 = \gamma(q, u) = v \sin\varphi - u \cos\varphi = w(q)^T u, \qquad w(q) = (-\cos\varphi, \sin\varphi, 0)^T,
@@ -117,7 +116,7 @@ $$
 This is an index-2 DAE. One differentiation, $\dot\gamma = w^T \dot u + \dot w^T u = 0$ with $\dot w^T u = \omega (u \sin\varphi + v \cos\varphi)$, gives the same
 saddle-point system with $W = w$ and $\zeta = \dot w^T u$.
 
-**Closed form** (Exercise 2.4): for $t_0 = 0$, $x = \dot x = y = \dot y = \varphi = 0$, $\dot\varphi = \Omega$,
+**Closed form**: for $t_0 = 0$, $x = \dot x = y = \dot y = \varphi = 0$, $\dot\varphi = \Omega$,
 $$
 \varphi = \Omega t, \quad
 x = \frac{g \sin\alpha_s}{\Omega} \Bigl(\frac t2 - \frac{\sin 2\Omega t}{4\Omega}\Bigr), \quad
@@ -152,21 +151,17 @@ plt.show()
 1. Why does $|g|$ of the unstabilized particle grow over time while $|\dot g|$ stays smaller? How fast would you expect the growth to be?
 2. Try Baumgarte gains $1$, $10$, $100$, $1000$. What happens to the drift and to the number of steps? Why does a large gain make the problem stiff?
 3. The knife edge has only a velocity constraint. Which quantity drifts there, and does the position drift too?
-4. Name two alternatives to Baumgarte stabilization from the lecture notes (Section 2.5) and say in one sentence what each does.
+4. An alternative to Baumgarte is **projection**: after every accepted step, move $(q, u)$ back onto the constraints, i.e. find the smallest correction $\Delta q$ with $g(q + \Delta q) = 0$ (a few Newton steps) and then correct $u$ so that $\dot g = W^T u = 0$ (a linear solve). Compared with Baumgarte: does projection change the differential equation, can it make the problem stiff, and what does it cost per step?
 5. **Bonus.** `saddle_point_solve` assembles $B$ as a *dense* matrix and converts it with `sparseView()`. That is fine for our tiny examples,
    but for a flexible multibody system or a finite element model with constraints $M$ and $W$ are large and sparse.
    Write a version that takes `Eigen::SparseMatrix<double>` $M$ and $W$ and builds $B$ directly from triplets (notebook 09).
    Which blocks do you actually need, given that `SimplicialLDLT<SpMat, Eigen::Lower, ...>` reads only the lower triangle?
-
-<details><summary>Hint for question 5</summary>
-
-Loop over the nonzeros of a sparse matrix column by column:
-```c++
-for (int j = 0; j < M.outerSize(); ++j)
-    for (SpMat::InnerIterator it(M, j); it; ++it)
-        ... it.row(), it.col(), it.value() ...
-```
-</details>
+   To copy the nonzeros of a sparse matrix into triplets, loop over them column by column with an `InnerIterator`:
+   ```c++
+   for (int j = 0; j < M.outerSize(); ++j)                  // columns (for a column-major matrix)
+       for (SpMat::InnerIterator it(M, j); it; ++it)        // the nonzeros of column j
+           trip.emplace_back(it.row(), it.col(), it.value());
+   ```
 
 %% md solution
 **Answers.**
@@ -174,7 +169,7 @@ for (int j = 0; j < M.outerSize(); ++j)
 1. $\ddot g = 0$ is enforced up to the integration error $\delta$ per step; integrating once gives a $\dot g$ error that grows like $t\,\delta$, integrating twice a $g$ error that grows like $t^2 \delta$. So $|g|$ drifts faster.
 2. Larger gains pull the constraint back faster, so the drift becomes smaller, up to a point. But the constraint error now obeys $\ddot e + 2\alpha\dot e + \alpha^2 e = 0$, with eigenvalues $-\alpha$; for large $\alpha$ the explicit method must take $h \lesssim 3.3/\alpha$ (stiffness, notebook 10), so the number of steps grows.
 3. The velocity constraint $\gamma = w^T u$ drifts (it is only enforced on acceleration level). There is no position constraint, so nothing else can drift, but the trajectory error accumulates through $\gamma \neq 0$.
-4. Gear's method / GGL (Gear–Gupta–Leimkuhler, *stabilized index 2*): add $\partial g/\partial q^T \mu$ to $\dot q = u$ and enforce $g = 0$ and $\dot g = 0$ simultaneously, so both constraints hold up to machine precision. Projection: after each step, project $(q, u)$ back onto the constraint manifold $g = 0$, $\dot g = 0$.
+4. Projection does not change the differential equation (no extra terms, no gains), so it cannot make it stiff, and $g$ and $\dot g$ hold to the Newton tolerance after every step. The price: a nonlinear solve for $\Delta q$ (Newton with the matrix $W^T$) and a linear solve for $u$ after every accepted step, and the dense output between the steps is not projected.
 5. Only the lower triangle: $M$ (its lower part would suffice) and $-W^T$ in the bottom left block; the upper right $-W$ is never read.
 ```c++
 std::vector<Eigen::Triplet<double>> trip;
