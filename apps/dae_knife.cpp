@@ -15,9 +15,13 @@ Vec accelerations(const Vec& x) {
     const Vec diag = (Vec(3) << m, m, theta).finished();
     const Mat M = diag.asDiagonal();
     // TODO (gap 3): W, h and zeta
-    const Mat W = Mat::Zero(3, 1);
-    const Vec h = Vec::Zero(3);
-    const Vec zeta = Vec::Zero(1);
+    // ===== BEGIN SOLUTION (gap 3) =====
+    Mat W(3, 1);
+    W << -std::cos(phi), std::sin(phi), 0.0;
+    Vec h(3);
+    h << 0.0, m * grav * std::sin(slope), 0.0;
+    const Vec zeta = Vec::Constant(1, om * (u * std::sin(phi) + v * std::cos(phi)));
+    // ===== END SOLUTION (gap 3) =====
     return saddle_point_solve(M, W, h, zeta);
 }
 

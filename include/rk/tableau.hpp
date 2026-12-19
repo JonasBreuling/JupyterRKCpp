@@ -55,9 +55,16 @@ inline ButcherTableau rk4() {
     ButcherTableau t;
     t.name = "RK4";
     // TODO (gap 1): set t.A, t.b and t.c of classic RK4
+    // ===== BEGIN SOLUTION (gap 1) =====
     t.A = Mat::Zero(4, 4);
-    t.b = Vec::Zero(4);
-    t.c = Vec::Zero(4);
+    t.A(1, 0) = 0.5;
+    t.A(2, 1) = 0.5;
+    t.A(3, 2) = 1.0;
+    t.b = Vec(4);
+    t.b << 1.0 / 6, 1.0 / 3, 1.0 / 3, 1.0 / 6;
+    t.c = Vec(4);
+    t.c << 0.0, 0.5, 0.5, 1.0;
+    // ===== END SOLUTION (gap 1) =====
     t.p = 4;
     return t;
 }

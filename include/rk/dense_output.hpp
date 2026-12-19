@@ -12,8 +12,10 @@ inline Vec hermite(const Vec& x_n, const Vec& x_np1, const Vec& xdot_n, const Ve
     const Vec q0 = x_n;
     const Vec q1 = h * xdot_n;
     // TODO (gap 1)
-    const Vec q2 = Vec::Zero(x_n.size());
-    const Vec q3 = Vec::Zero(x_n.size());
+    // ===== BEGIN SOLUTION (gap 1) =====
+    const Vec q2 = 3 * (x_np1 - x_n) - h * (2 * xdot_n + xdot_np1);
+    const Vec q3 = -2 * (x_np1 - x_n) + h * (xdot_n + xdot_np1);
+    // ===== END SOLUTION (gap 1) =====
     return q0 + theta * (q1 + theta * (q2 + theta * q3));  // Horner scheme
 }
 
@@ -23,7 +25,14 @@ inline Vec continuous_extension(const ButcherTableau& tab, const Vec& x_n, const
     const int deg = static_cast<int>(tab.P.cols());
     Vec powers(deg);
     // TODO (gap 2): powers = (theta, theta^2, ..., theta^deg), b_theta = P powers
-    const Vec b_theta = tab.b;
+    // ===== BEGIN SOLUTION (gap 2) =====
+    double th = theta;
+    for (int k = 0; k < deg; ++k) {
+        powers(k) = th;
+        th *= theta;
+    }
+    const Vec b_theta = tab.P * powers;
+    // ===== END SOLUTION (gap 2) =====
     return x_n + h * K * b_theta;
 }
 
@@ -41,7 +50,10 @@ inline std::vector<Vec> dense_output(const Solution& sol, const ButcherTableau& 
         const std::ptrdiff_t k = std::upper_bound(sol.t.begin(), sol.t.end(), t) - sol.t.begin();
         const std::size_t n = static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(k - 1, 0, N - 1));
         // TODO (gap 3): step size h_n and theta in [0, 1]
-        const double h = 1.0, theta = 0.0;
+        // ===== BEGIN SOLUTION (gap 3) =====
+        const double h = sol.t[n + 1] - sol.t[n];
+        const double theta = (t - sol.t[n]) / h;
+        // ===== END SOLUTION (gap 3) =====
         if (use_extension && tab.P.size() > 0) {
             out.push_back(continuous_extension(tab, sol.x[n], sol.K[n], h, theta));
         } else {

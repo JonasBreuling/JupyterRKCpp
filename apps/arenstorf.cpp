@@ -10,7 +10,14 @@ int main() {
     Rhs arenstorf = [mu, mu1](double, const Vec& x) -> Vec {
         Vec d(4);
         // TODO (gap 4): d = (y1', y2', y1'', y2'')
-        d.setZero();
+        // ===== BEGIN SOLUTION (gap 4) =====
+        const double y1 = x(0), y2 = x(1), v1 = x(2), v2 = x(3);
+        const double D1 = std::pow((y1 + mu) * (y1 + mu) + y2 * y2, 1.5);
+        const double D2 = std::pow((y1 - mu1) * (y1 - mu1) + y2 * y2, 1.5);
+        d << v1, v2,
+             y1 + 2 * v2 - mu1 * (y1 + mu) / D1 - mu * (y1 - mu1) / D2,
+             y2 - 2 * v1 - mu1 * y2 / D1 - mu * y2 / D2;
+        // ===== END SOLUTION (gap 4) =====
         return d;
     };
     const double T = 17.0652165601579625588917206249;

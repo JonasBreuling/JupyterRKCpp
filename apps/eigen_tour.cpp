@@ -14,9 +14,11 @@ int main() {
     x << 1.0, -1.0;
 
     // TODO (gap 3): replace the three zero vectors / values
-    const Vec y = Vec::Zero(2);   // y = A x
-    const double nx = 0.0;        // Euclidean norm of x
-    const Vec z = Vec::Zero(2);   // solution of A z = x
+    // ===== BEGIN SOLUTION (gap 3) =====
+    const Vec y = A * x;                      // matrix-vector product
+    const double nx = x.norm();               // Euclidean norm of x
+    const Vec z = A.partialPivLu().solve(x);  // solve A z = x
+    // ===== END SOLUTION (gap 3) =====
 
     std::cout << "A =\n" << A << "\ny = " << y.transpose() << "\nz = " << z.transpose() << '\n';
     expect_near(y(0), 1.0, 1e-14, "y(0)");

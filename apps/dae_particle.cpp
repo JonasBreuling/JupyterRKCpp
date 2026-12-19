@@ -15,9 +15,13 @@ Vec accelerations(double t, const Vec& x, double baumgarte) {
     const Vec q = x.head(2), u = x.tail(2);
     const Mat M = Mat::Identity(2, 2);
     // TODO (gap 2): W, h and zeta (with the Baumgarte terms 2 alpha gdot + beta^2 g, alpha = beta = baumgarte)
-    const Mat W = Mat::Zero(2, 1);
-    const Vec h = Vec::Zero(2);
-    const Vec zeta = Vec::Zero(1);
+    // ===== BEGIN SOLUTION (gap 2) =====
+    const Mat W = q;  // 2 x 1
+    const Vec h = -omega * std::sin(t) / q.norm() * Vec((Vec(2) << -q(1), q(0)).finished());
+    const double g = 0.5 * (q.squaredNorm() - 1.0);
+    const double gdot = q.dot(u);
+    const Vec zeta = Vec::Constant(1, u.squaredNorm() + 2 * baumgarte * gdot + baumgarte * baumgarte * g);
+    // ===== END SOLUTION (gap 2) =====
     return saddle_point_solve(M, W, h, zeta);
 }
 

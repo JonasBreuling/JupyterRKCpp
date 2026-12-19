@@ -17,8 +17,12 @@ inline ButcherTableau dormand_prince() {
     t.c = Vec(7);
     t.c << 0.0, 1.0 / 5, 3.0 / 10, 4.0 / 5, 8.0 / 9, 1.0, 1.0;
     // TODO (gap 1): weights b (FSAL: last row of A) and b_hat
-    t.b = Vec::Zero(7);
-    t.b_hat = Vec::Zero(7);
+    // ===== BEGIN SOLUTION (gap 1) =====
+    t.b = t.A.row(6).transpose();
+    t.b_hat = Vec(7);
+    t.b_hat << 5179.0 / 57600, 0.0, 7571.0 / 16695, 393.0 / 640, -92097.0 / 339200, 187.0 / 2100,
+        1.0 / 40;
+    // ===== END SOLUTION (gap 1) =====
     t.p = 5;
     t.p_hat = 4;
     t.fsal = true;

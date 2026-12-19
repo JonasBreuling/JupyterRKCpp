@@ -11,9 +11,14 @@ ButcherTableau explicit_midpoint() {
     ButcherTableau t;
     t.name = "Midpoint";
     // TODO (gap 1): A, b and c of the explicit midpoint rule
+    // ===== BEGIN SOLUTION (gap 1) =====
     t.A = Mat::Zero(2, 2);
-    t.b = Vec::Zero(2);
-    t.c = Vec::Zero(2);
+    t.A(1, 0) = 0.5;
+    t.b = Vec(2);
+    t.b << 0.0, 1.0;
+    t.c = Vec(2);
+    t.c << 0.0, 0.5;
+    // ===== END SOLUTION (gap 1) =====
     t.p = 2;
     return t;
 }
@@ -45,7 +50,9 @@ int main() {
             for (int N = 10; N <= 10 * 1024; N *= 2) {
                 const FixedStepResult r = integrate_fixed(pb.f, tab, pb.t0, pb.t1, pb.x0, N);
                 // TODO (gap 2): global error at t1
-                const double err = 0.0;
+                // ===== BEGIN SOLUTION (gap 2) =====
+                const double err = (r.x.back() - pb.exact(pb.t1)).norm();
+                // ===== END SOLUTION (gap 2) =====
                 out << pb.name << ',' << tab.name << ',' << N << ',' << (pb.t1 - pb.t0) / N << ','
                     << r.n_eval << ',' << err << '\n';
             }

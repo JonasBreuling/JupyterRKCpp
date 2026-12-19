@@ -13,7 +13,16 @@ Vec order_conditions(const Vec& b, const Mat& A, const Vec& c) {
     res(0) = b.sum() - 1.0;
     res(1) = b.dot(c) - 1.0 / 2;
     // TODO (gap 3): residuals of the two order-3 and the four order-4 conditions
-    res.tail(6).setConstant(1.0);
+    // ===== BEGIN SOLUTION (gap 3) =====
+    const Vec c2 = c.array().square().matrix();
+    const Vec c3 = c.array().cube().matrix();
+    res(2) = b.dot(c2) - 1.0 / 3;
+    res(3) = b.dot(A * c) - 1.0 / 6;
+    res(4) = b.dot(c3) - 1.0 / 4;
+    res(5) = b.dot(c.cwiseProduct(A * c)) - 1.0 / 8;
+    res(6) = b.dot(A * c2) - 1.0 / 12;
+    res(7) = b.dot(A * A * c) - 1.0 / 24;
+    // ===== END SOLUTION (gap 3) =====
     return res;
 }
 

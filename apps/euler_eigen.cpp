@@ -15,7 +15,9 @@ std::vector<Vec> explicit_euler(const Rhs& f, double t0, double t1, const Vec& x
     for (int n = 0; n < N; ++n) {
         const double t = t0 + n * h;
         // TODO (gap 4): append x_{n+1} = x_n + h f(t_n, x_n) to x (use x.push_back(...))
-        x.push_back(x[n]);  // wrong on purpose: replace this line
+        // ===== BEGIN SOLUTION (gap 4) =====
+        x.push_back(x[n] + h * f(t, x[n]));
+        // ===== END SOLUTION (gap 4) =====
     }
     return x;
 }
@@ -26,7 +28,13 @@ int main() {
     const double h = (t1 - t0) / N;
 
     // TODO (gap 5): right-hand side of the harmonic oscillator, x = (q, u)
-    Rhs oscillator = [m, k](double /*t*/, const Vec& x) -> Vec { return Vec::Zero(x.size()); };
+    // ===== BEGIN SOLUTION (gap 5) =====
+    Rhs oscillator = [m, k](double /*t*/, const Vec& x) -> Vec {
+        Vec xdot(2);
+        xdot << x(1), -k / m * x(0);
+        return xdot;
+    };
+    // ===== END SOLUTION (gap 5) =====
 
     Vec x0(2);
     x0 << 1.0, 0.0;

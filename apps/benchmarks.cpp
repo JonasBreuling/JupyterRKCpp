@@ -25,7 +25,10 @@ int main() {
     Rhs kepler = [](double, const Vec& x) -> Vec {
         Vec d(4);
         // TODO (gap 1)
-        d.setZero();
+        // ===== BEGIN SOLUTION (gap 1) =====
+        const double r3 = std::pow(x.head(2).squaredNorm(), 1.5);
+        d << x(2), x(3), -x(0) / r3, -x(1) / r3;
+        // ===== END SOLUTION (gap 1) =====
         return d;
     };
     problems.push_back({"kepler", kepler, 6 * M_PI, k0});
@@ -52,7 +55,9 @@ int main() {
     for (double lambda : {-10.0, -1000.0}) {
         Rhs pr = [lambda](double t, const Vec& x) -> Vec {
             // TODO (gap 2)
-            return Vec::Zero(1);
+            // ===== BEGIN SOLUTION (gap 2) =====
+            return Vec::Constant(1, lambda * (x(0) - std::sin(t)) + std::cos(t));
+            // ===== END SOLUTION (gap 2) =====
         };
         problems.push_back({"prothero" + std::to_string(int(-lambda)), pr, 10.0, Vec::Zero(1)});
     }

@@ -1,31 +1,30 @@
-"""Generate the student project (repository top level) and the reference solution (solution/)
-from one source.
+"""Generate the notebooks (notebooks/*.ipynb) from their sources (source/notebooks/*.nbsrc).
 
     python tools/make_course.py
 
-Sources (edit these, never the generated files):
-    source/code/**            C++ / CMake files with gap markers -> ./**          and solution/**
-    source/notebooks/*.nbsrc  notebook guides                    -> ./notebooks/  and solution/notebooks/
+Current phase: the repository is the COMPLETE course project. The C++/CMake files at the top level
+are edited directly; every gap is marked like this:
 
-Markers in code files and notebook cells:
-    a line containing "BEGIN SOLUTION" ... a line containing "END SOLUTION"
-        -> kept (without the marker lines) in the solution, removed in the student version
-    a line whose first non-blank characters are "//S " or "#S "
-        -> student-only line (marker removed); dropped in the solution
+    // TODO (gap N): what the student has to do
+    // ===== BEGIN SOLUTION (gap N) =====
+    ... reference code ...
+    // ===== END SOLUTION (gap N) =====
+
+The gap-filled student version is derived from these markers later.
+
 Notebook source format: cells start with "%% md" or "%% code", optionally followed by
-"solution" or "student" (cell only in that version). {{BOOTSTRAP}} is the standard first code cell.
+"solution" or "student" (cell only in that version; the notebooks are generated in the
+solution version for now). {{BOOTSTRAP}} is the standard first code cell. In cells, a
+"BEGIN SOLUTION" ... "END SOLUTION" block is kept in the solution; lines starting with
+"//S " or "#S " are student-only.
 """
 import pathlib
 import re
-import shutil
 
 import nbformat as nbf
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC_CODE = ROOT / "source" / "code"
 SRC_NB = ROOT / "source" / "notebooks"
-TARGETS = {"student": ROOT, "solution": ROOT / "solution"}
-RENAME = {"notebooks_helpers.py": "notebooks/helpers.py"}
 
 BOOTSTRAP = r'''# Run this cell first: it moves to the top folder of the project, where all commands are run.
 import os, sys, pathlib
@@ -67,7 +66,7 @@ def linkify(text):
     """Turn `include/rk/x.hpp` etc. into clickable links that open the file in the editor."""
     def repl(m):
         rel = m.group(1)
-        return f"[`{rel}`](../{rel})" if (SRC_CODE / rel).exists() or (ROOT / rel).exists() else m.group(0)
+        return f"[`{rel}`](../{rel})" if (ROOT / rel).exists() else m.group(0)
     out, in_fence = [], False
     for line in text.split("\n"):
         if line.startswith("```"):
@@ -111,50 +110,19 @@ def build_notebook(path, flavor, nxt):
         skipped = False
     if nxt and path.stem != "00_setup":
         nb.cells.append(nbf.v4.new_markdown_cell(f"---\n**Next:** [{nxt}]({nxt}.ipynb)"))
-    if flavor == "solution":
-        nb.cells.insert(0, nbf.v4.new_markdown_cell(
-            "> **Reference solution.** This is the `solution/` copy of the project with all gaps filled. "
-            "Its commands run in `solution/`, so they never touch the student files."))
     for i, cell in enumerate(nb.cells):
         cell["id"] = f"{path.stem[:2]}-{i:02d}"
     return nb
 
 
-def clean(target, flavor):
-    """Remove previously generated files (never a build folder)."""
-    if flavor == "solution":
-        if target.exists():
-            for p in target.iterdir():
-                if p.name != "build":
-                    shutil.rmtree(p) if p.is_dir() else p.unlink()
-        return
-    for d in ("include", "apps", "basics"):
-        if (target / d).exists():
-            for p in (target / d).rglob("*"):
-                if p.is_file() and "build" not in p.relative_to(target / d).parts:
-                    p.unlink()
-    if (target / "notebooks").exists():
-        for p in (target / "notebooks").glob("*.ipynb"):
-            p.unlink()
-
-
 def main():
     names = sorted(p.stem for p in SRC_NB.glob("*.nbsrc"))
     nxt = dict(zip(names, names[1:]))
-    for flavor, target in TARGETS.items():
-        clean(target, flavor)
-        for src in sorted(SRC_CODE.rglob("*")):
-            if not src.is_file():
-                continue
-            rel = str(src.relative_to(SRC_CODE))
-            dst = target / RENAME.get(rel, rel)
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_text(transform(src.read_text(), flavor))
-        (target / "notebooks").mkdir(parents=True, exist_ok=True)
-        for name in names:
-            nbf.write(build_notebook(SRC_NB / f"{name}.nbsrc", flavor, nxt.get(name)),
-                      target / "notebooks" / f"{name}.ipynb")
-        print(f"{flavor}: {target}")
+    out = ROOT / "notebooks"
+    out.mkdir(exist_ok=True)
+    for name in names:
+        nbf.write(build_notebook(SRC_NB / f"{name}.nbsrc", "solution", nxt.get(name)), out / f"{name}.ipynb")
+    print(f"{len(names)} notebooks written to {out}")
 
 
 if __name__ == "__main__":

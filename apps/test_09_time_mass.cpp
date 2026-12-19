@@ -10,8 +10,19 @@ using namespace rk::check;
 int main() {
     const double eta = 0.5;
     // TODO (gap 4): M(t) and h(t, x)
-    MassMatrix M = [eta](double, const Vec&) -> Mat { return Mat::Identity(2, 2); };
-    Rhs h = [eta](double, const Vec&) -> Vec { return Vec::Zero(2); };
+    // ===== BEGIN SOLUTION (gap 4) =====
+    MassMatrix M = [eta](double t, const Vec&) -> Mat {
+        Mat m(2, 2);
+        m << 1.0, eta * t,
+             0.0, 1.0;
+        return m;
+    };
+    Rhs h = [eta](double t, const Vec& x) -> Vec {
+        Vec r(2);
+        r << -(1.0 + eta) * x(1) + std::sin(t), 2.0 * std::cos(t);
+        return r;
+    };
+    // ===== END SOLUTION (gap 4) =====
     Vec x0(2);
     x0 << 1.0, 0.0;
     const double t1 = 10.0;

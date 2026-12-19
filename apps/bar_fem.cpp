@@ -30,7 +30,10 @@ int main(int argc, char** argv) {
             for (int b = 0; b < 2; ++b) {
                 if (idx[a] < 0 || idx[a] >= n || idx[b] < 0 || idx[b] >= n) continue;  // fixed node
                 // TODO (gap 5): add the entries of M_e and K_e as triplets
-                if (a == b) trip_M.emplace_back(idx[a], idx[b], 0.5);  // wrong on purpose: replace this line
+                // ===== BEGIN SOLUTION (gap 5) =====
+                trip_M.emplace_back(idx[a], idx[b], Me[a][b]);
+                trip_K.emplace_back(idx[a], idx[b], Ke[a][b]);
+                // ===== END SOLUTION (gap 5) =====
             }
         }
     }
@@ -42,7 +45,9 @@ int main(int argc, char** argv) {
 
     // mechanical system  qdot = u,  M udot = h(t, q, u) = -K q   (sparse matrix-vector product)
     // TODO (gap 6): the force h(t, q, u) = -K q, with the sparse K
-    Force h = [n](double, const Vec&, const Vec&) -> Vec { return Vec::Zero(n); };
+    // ===== BEGIN SOLUTION (gap 6) =====
+    Force h = [K_sparse](double, const Vec& q, const Vec&) -> Vec { return -(K_sparse * q); };
+    // ===== END SOLUTION (gap 6) =====
 
     // initial value: "plucked" bar, triangle with peak 0.01 at s = 0.3, at rest
     Vec x0 = Vec::Zero(2 * n);

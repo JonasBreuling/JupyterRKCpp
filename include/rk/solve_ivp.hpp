@@ -73,28 +73,51 @@ inline Solution solve_ivp(const Rhs& f, double t0, double t1, const Vec& x0,
         }
         h = std::min(h, opt.h_max);
         // TODO (gap 1): hit t1 exactly (and avoid a tiny last step)
+        // ===== BEGIN SOLUTION (gap 1) =====
+        if (t + 1.01 * h >= t1) h = t1 - t;
+        // ===== END SOLUTION (gap 1) =====
         if (h < 10 * std::numeric_limits<double>::epsilon() * std::abs(t)) {
             sol.message = "step size too small";
             return sol;
         }
 
         // TODO (gap 2): trial step: stages K (first stage f0), x_new, error norm r; count evaluations
-        const Mat K = Mat::Zero(x.size(), s);
-        const Vec x_new = x;
-        const double r = 0.5;
+        // ===== BEGIN SOLUTION (gap 2) =====
+        const Mat K = stage_derivatives(f, tab, t, x, h, &f0);
+        sol.n_eval += s - 1;
+        const Vec x_new = x + h * K * tab.b;
+        const double r = error_norm(error_estimate(tab, K, h), x, x_new, opt.atol, opt.rtol);
+        // ===== END SOLUTION (gap 2) =====
 
         if (r <= 1.0) {  // accept
             // TODO (gap 3): new t (exactly t1 in the last step), x and f0 = f(t, x) (FSAL!)
-            t = t1;
+            // ===== BEGIN SOLUTION (gap 3) =====
+            t = (h == t1 - t) ? t1 : t + h;
+            x = x_new;
+            if (tab.fsal) {
+                f0 = K.col(s - 1);
+            } else {
+                f0 = f(t, x);
+                ++sol.n_eval;
+            }
+            // ===== END SOLUTION (gap 3) =====
             sol.t.push_back(t);
             sol.x.push_back(x);
             sol.xdot.push_back(f0);
             sol.K.push_back(K);
             ++sol.n_accepted;
             // TODO (gap 4a): next step size (no growth directly after a rejection)
+            // ===== BEGIN SOLUTION (gap 4a) =====
+            double tau = step_size_factor(r, q, opt.fac, opt.tau_min, opt.tau_max);
+            if (last_rejected) tau = std::min(tau, 1.0);
+            h *= tau;
+            // ===== END SOLUTION (gap 4a) =====
             last_rejected = false;
         } else {  // reject
             // TODO (gap 4b): smaller step size for the retry
+            // ===== BEGIN SOLUTION (gap 4b) =====
+            h *= step_size_factor(r, q, opt.fac, opt.tau_min, 1.0);
+            // ===== END SOLUTION (gap 4b) =====
             ++sol.n_rejected;
             last_rejected = true;
         }

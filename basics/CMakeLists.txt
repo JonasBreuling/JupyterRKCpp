@@ -9,6 +9,11 @@ endif()
 
 # TODO (gap 5): add the program hello (from hello.cpp) and the program euler_vector
 #                (from euler_vector.cpp and energy.cpp, with the include folder include/)
+# ===== BEGIN SOLUTION (gap 5) =====
+add_executable(hello hello.cpp)
+add_executable(euler_vector euler_vector.cpp energy.cpp)
+target_include_directories(euler_vector PRIVATE include)   # same as -I basics/include
+# ===== END SOLUTION (gap 5) =====
 
 # Friendly message while gap 5 is still open
 foreach(prog hello euler_vector)

@@ -15,7 +15,9 @@ using MassMatrix = std::function<Mat(double, const Vec&)>;
 inline Rhs linearly_implicit(MassMatrix M, Rhs h) {
     return [M, h](double t, const Vec& x) -> Vec {
         // TODO (gap 1)
-        return h(t, x);  // wrong on purpose: replace this line
+        // ===== BEGIN SOLUTION (gap 1) =====
+        return M(t, x).partialPivLu().solve(h(t, x));
+        // ===== END SOLUTION (gap 1) =====
     };
 }
 
@@ -33,7 +35,10 @@ inline Rhs mechanical(MechMassMatrix M, Force h) {
         const Vec q = x.head(nq), u = x.tail(nq);
         Vec xdot(2 * nq);
         // TODO (gap 2): qdot = u and the solve M(t, q) udot = h(t, q, u)
-        xdot.setZero();
+        // ===== BEGIN SOLUTION (gap 2) =====
+        xdot.head(nq) = u;
+        xdot.tail(nq) = M(t, q).partialPivLu().solve(h(t, q, u));
+        // ===== END SOLUTION (gap 2) =====
         return xdot;
     };
 }
@@ -47,7 +52,10 @@ inline Rhs mechanical_constant(const Mat& M, Force h) {
         const Vec q = x.head(nq), u = x.tail(nq);
         Vec xdot(2 * nq);
         // TODO (gap 3): as in gap 2, but with the factorization llt computed once
-        xdot.setZero();
+        // ===== BEGIN SOLUTION (gap 3) =====
+        xdot.head(nq) = u;
+        xdot.tail(nq) = llt->solve(h(t, q, u));
+        // ===== END SOLUTION (gap 3) =====
         return xdot;
     };
 }

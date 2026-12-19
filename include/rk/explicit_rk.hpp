@@ -16,9 +16,13 @@ inline Mat stage_derivatives(const Rhs& f, const ButcherTableau& tab, double t, 
             continue;
         }
         // TODO (gap 2): stage value X_i
+        // ===== BEGIN SOLUTION (gap 2) =====
         Vec X = x;
-        // TODO (gap 3): stage derivative Xdot_i = f(T_i, X_i) into column i of K
-        K.col(i) = Vec::Zero(x.size());
+        for (int j = 0; j < i; ++j) {
+            X += h * tab.A(i, j) * K.col(j);
+        }
+        K.col(i) = f(t + tab.c(i) * h, X);
+        // ===== END SOLUTION (gap 2) =====
     }
     return K;
 }
@@ -27,7 +31,9 @@ inline Mat stage_derivatives(const Rhs& f, const ButcherTableau& tab, double t, 
 inline Vec rk_step(const Rhs& f, const ButcherTableau& tab, double t, const Vec& x, double h) {
     const Mat K = stage_derivatives(f, tab, t, x, h);
     // TODO (gap 4): return x_{n+1}
-    return x;
+    // ===== BEGIN SOLUTION (gap 4) =====
+    return x + h * K * tab.b;
+    // ===== END SOLUTION (gap 4) =====
 }
 
 struct FixedStepResult {
@@ -50,6 +56,9 @@ inline FixedStepResult integrate_fixed(const Rhs& f, const ButcherTableau& tab, 
         res.x.push_back(x);
     }
     // TODO (gap 5): number of f evaluations of N steps
+    // ===== BEGIN SOLUTION (gap 5) =====
+    res.n_eval = N * tab.stages();
+    // ===== END SOLUTION (gap 5) =====
     return res;
 }
 

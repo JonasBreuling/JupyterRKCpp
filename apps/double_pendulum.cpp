@@ -29,7 +29,10 @@ int main() {
         const double s = m2 * l1 * l2 * std::sin(q(0) - q(1));
         Vec f(2);
         // TODO (gap 7): the generalized forces h(q, u)
-        f.setZero();
+        // ===== BEGIN SOLUTION (gap 7) =====
+        f << -s * u(1) * u(1) - (m1 + m2) * g * l1 * std::sin(q(0)),
+              s * u(0) * u(0) - m2 * g * l2 * std::sin(q(1));
+        // ===== END SOLUTION (gap 7) =====
         return f;
     };
     Vec x0(4);

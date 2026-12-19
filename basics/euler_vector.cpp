@@ -19,12 +19,20 @@ int main(int argc, char** argv) {
 
     for (int n = 0; n < N; ++n) {
         // TODO (gap 3): explicit Euler step from n to n + 1 (t, q and u)
+        // ===== BEGIN SOLUTION (gap 3) =====
+        t[n + 1] = t0 + (n + 1) * h;
+        q[n + 1] = q[n] + h * u[n];
+        u[n + 1] = u[n] - h * k / m * q[n];
+        // ===== END SOLUTION (gap 3) =====
     }
 
     std::ofstream out("euler_vector.csv");
     out << "t,q,u,E\n";
     for (int n = 0; n <= N; ++n) {
         // TODO (gap 4): write t, q, u and the energy, separated by commas, then '\n'
+        // ===== BEGIN SOLUTION (gap 4) =====
+        out << t[n] << ',' << q[n] << ',' << u[n] << ',' << energy(q[n], u[n], m, k) << '\n';
+        // ===== END SOLUTION (gap 4) =====
     }
 
     std::cout << "N = " << N << ", h = " << h << ", q(t1) = " << q[N]

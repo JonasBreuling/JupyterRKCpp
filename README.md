@@ -9,6 +9,10 @@ The notation follows the lecture notes *Differential Algebraic Equations I & II*
 ## Getting started
 
 The repository **is** the course project: students clone it and fill in the gaps in the real C++ files.
+
+> **Current phase: complete version.** All gaps are filled with the reference solution, so the whole project builds and every check passes.
+> Each gap is marked by a `TODO (gap N)` comment followed by the solution between `===== BEGIN SOLUTION (gap N) =====` and `===== END SOLUTION (gap N) =====`.
+> The gap-filled student version is derived from these markers once the content is final.
 The notebooks in `notebooks/` are only the guide (theory, instructions, build commands, plots and checks).
 
 * **bwJupyter (default, works for everyone).** Open a terminal and run
@@ -60,21 +64,18 @@ cmake --build build --target test_06_ode23 && ./build/test_06_ode23             
 Each notebook states its goals, gives the theory it needs, tells the student which file to open (✏️ with gaps `TODO (gap N)`, 📄 read only),
 builds and runs the programs, and ends with automatic checks and questions.
 In 01 and 02 every command is typed in the terminal (shown in boxes with a Copy button); from 03 on, `!` cells run the same commands as a shortcut.
-Later notebooks use the headers of earlier ones; a student who is stuck can copy the corresponding file from the reference solution.
+Later notebooks use the headers of earlier ones; a student who is stuck can get the corresponding file from the reference solution.
 
 ## For the lecturer
 
-* `source/code/**` and `source/notebooks/*.nbsrc` are the single source of the student project and the reference solution.
-  Edit these, then run `python tools/make_course.py` (needs `nbformat`). It writes the student files at the top level and
-  the complete reference solution (*Musterlösung*, with answers) to `solution/`.
-  Markers: `BEGIN SOLUTION` … `END SOLUTION` lines (solution only), lines starting with `//S ` or `#S ` (student only),
-  `%% md solution` / `%% code solution` cells (solution only).
-* `solution/` and `source/` must not be handed out; they will move to a private repository.
+* The C++/CMake files at the top level are edited directly (with the gap markers above).
+* The notebooks are generated from `source/notebooks/*.nbsrc`: edit those, then run `python tools/make_course.py` (needs `nbformat`).
+  `%% md solution` / `%% code solution` cells (answers, solution runs of the terminal commands) will be dropped in the student version.
+* Before the course: generate the student version (gaps instead of solutions) and move the complete version to a private repository.
 
 ## Verification
 
-All 12 reference notebooks in `solution/notebooks` were executed end to end from a fresh build (g++ 13.3, CMake 3.28, Eigen 5.0.1, about 2 minutes);
-every check passes. In the student version every gap stub compiles (except the intentional CMake gaps in 01/02) and fails its checks with a readable message.
+All 12 notebooks were executed end to end from a fresh build (g++ 13.3, CMake 3.28, Eigen 5.0.1, about 2 minutes); every check passes.
 Cross-checks of the reference implementation:
 
 * `ode23`/`ode45` reproduce SciPy's `RK23`/`RK45` step counts (harmonic oscillator, `rtol = atol = 1e-6`: 246 and 38 accepted steps in both codes).

@@ -16,11 +16,17 @@ if(DEFINED ENV{EIGEN_SOURCE_DIR} AND EXISTS "$ENV{EIGEN_SOURCE_DIR}")
 endif()
 FetchContent_Declare(Eigen3 GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git GIT_TAG 5.0.1 GIT_SHALLOW TRUE)
 # TODO (gap 1): make Eigen available
+# ===== BEGIN SOLUTION (gap 1) =====
+FetchContent_MakeAvailable(Eigen3)
+# ===== END SOLUTION (gap 1) =====
 
 # --- our header-only solver library -------------------------------------------------
 add_library(rk INTERFACE)
 target_include_directories(rk INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # TODO (gap 2): link rk (as INTERFACE) against Eigen3::Eigen
+# ===== BEGIN SOLUTION (gap 2) =====
+target_link_libraries(rk INTERFACE Eigen3::Eigen)
+# ===== END SOLUTION (gap 2) =====
 
 # --- one program per apps/*.cpp file --------------------------------------------------
 file(GLOB APP_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/apps/*.cpp)
