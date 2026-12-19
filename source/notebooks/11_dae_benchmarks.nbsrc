@@ -34,13 +34,26 @@ $$
 \begin{pmatrix} h \\ -\zeta \end{pmatrix}
 $$
 for $\dot u$ and $\lambda$, and feed $\dot x = (u, \dot u)$ to the ODE solver (equation (1.14) of the notes).
-The matrix is regular if $M$ is positive definite and $W$ has full column rank, but it is **indefinite**: use LU, not Cholesky.
+The matrix is regular if $M$ is positive definite and $W$ has full column rank, but it is **indefinite**, so Cholesky is not possible.
+Multiplying the second unknown by $-1$ makes it **symmetric**:
+$$
+\begin{pmatrix} M & W \\ W^T & 0 \end{pmatrix}
+\begin{pmatrix} \dot u \\ -\lambda \end{pmatrix}
+=
+\begin{pmatrix} h \\ -\zeta \end{pmatrix} .
+$$
+With $\dot u$ first and $\lambda$ last, an $LDL^T$ decomposition **without any pivoting** (natural ordering) exists: eliminating $\dot u$ first gives the
+positive pivots of $M$, and what remains is the Schur complement $-W^T M^{-1} W$, which is negative definite because $W$ has full rank.
+So $D$ has $n_q$ positive and $n_\lambda$ negative entries, and no pivot is ever zero. In Eigen:
+```c++
+Eigen::SimplicialLDLT<SpMat, Eigen::Lower, Eigen::NaturalOrdering<SpMat::StorageIndex>> ldlt(B.sparseView());
+```
 
 **Constraint drift.** The ODE solution only satisfies $\ddot g = 0$. Integration errors are integrated twice, so $g$ drifts away from zero.
 **Baumgarte stabilization** enforces $\ddot g + 2\alpha \dot g + \beta^2 g = 0$ instead, i.e. replaces $\zeta$ by $\zeta + 2\alpha\dot g + \beta^2 g$:
 the constraint error now obeys a damped oscillator and decays. $\alpha = \beta$ gives critical damping.
 
-**Gap 1.** Assemble and solve the saddle-point system in `saddle_point_solve`.
+**Gap 1.** Assemble the symmetric saddle-point matrix and its right-hand side in `saddle_point_solve` (the $LDL^T$ solve is given).
 
 <details><summary>Hint</summary>
 
