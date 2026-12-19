@@ -201,6 +201,10 @@ ax.plot(x2, y2, lw=0.6, label="mass 2"); ax.plot(x1, y1, lw=0.6, label="mass 1")
 ax.set_aspect("equal"); ax.legend(); plt.show()
 
 %% md
+**Outlook.** Everything here needs a **regular** $M$. The harmonic oscillator $\dot q = u$, $m\dot u = -\kappa q$ already shows where this ends:
+divided by $\kappa$, its matrix is $M = \operatorname{diag}(1, m/\kappa)$, which becomes singular for an infinitely stiff spring $\kappa \to \infty$,
+and the second equation becomes the algebraic constraint $0 = q$. Notebook 11 treats such constrained systems (DAEs).
+
 ## 5. Questions
 
 1. Compare the four timings of the bar for $N_e = 40$ and $N_e = 160$. How do they scale with $n$?

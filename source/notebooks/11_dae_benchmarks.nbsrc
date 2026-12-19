@@ -8,12 +8,27 @@
 * integrate a differential-algebraic equation (DAE) with your explicit `ode45` after **index reduction**,
 * solve the **saddle-point system** for accelerations and Lagrange multipliers in every evaluation,
 * observe **constraint drift** and reduce it with **Baumgarte stabilization**,
-* validate against two closed-form solutions the particle on a circular track and the knife edge on an inclined plane.
+* validate against two closed-form solutions: the particle on a circular track and the knife edge on an inclined plane.
 
 %% code
 {{BOOTSTRAP}}
 
 %% md
+## Motivation: an infinitely stiff spring
+
+Write the harmonic oscillator $\dot q = u$, $m \dot u = -\kappa q$ as a linearly implicit system by dividing the second equation by $\kappa$:
+$$
+\underbrace{\begin{pmatrix} 1 & 0 \\ 0 & m/\kappa \end{pmatrix}}_{M} \begin{pmatrix} \dot q \\ \dot u \end{pmatrix} = \begin{pmatrix} u \\ -q \end{pmatrix} .
+$$
+For a stiffer and stiffer spring, $\kappa \to \infty$, the "mass matrix" $M$ becomes **singular**, and the second equation turns into
+$$
+0 = -q ,
+$$
+an **algebraic constraint**: the infinitely stiff spring holds the mass at $q = 0$. Differentiating it gives $0 = \dot q = u$, and the spring force
+$-\kappa q$ stays finite in the limit and becomes an unknown force, the **Lagrange multiplier** $\lambda$, that enforces the constraint.
+Such systems of differential *and* algebraic equations are **DAEs**. With $M$ singular we can no longer solve for $\dot x$
+as in notebook 09; instead we keep the constraint forces $W \lambda$ as unknowns, as follows.
+
 ## 1. From the index-3 DAE to an ODE with a linear solve
 
 A mechanical system with generalized coordinates $q$, velocities $u$, symmetric positive definite mass matrix $M(t, q)$, forces $k(t, q, u)$
