@@ -1,6 +1,6 @@
 # The Art of Writing Runge-Kutta Codes in C++
 
-Self-study workshop (3 days, extendable to 4–5) in which students write their own `ode23` and `ode45`
+Self-study workshop (4 days) in which students write their own `ode23` and `ode45`
 (explicit embedded Runge-Kutta methods with step-size control and dense output) in C++17 with CMake and Eigen,
 apply them to linearly implicit systems `M(t,x) ẋ = h(t,x)` (one evaluation of `f` solves `M f = h`), run benchmarks with closed-form solutions,
 and, as a bonus, to constrained mechanical systems (DAEs) after index reduction.
@@ -49,17 +49,17 @@ cmake --build build --target test_06_ode23 && ./build/test_06_ode23             
 | # | Notebook | Day | Time | Content |
 |---|---|---|---|---|
 | 00 | `00_setup` | 1 pm | 20 min | getting the repository, how the course works, terminal basics, tool check |
-| 01 | `01_cpp_cmake_basics` | 1 pm | 1.5 h | `g++` by hand: compile vs link, compiler errors, warnings; explicit Euler with `std::vector`, CSV; why a build system, first `CMakeLists.txt` |
-| 02 | `02_euler_eigen` | 1 pm | 1.5 h | why not just `g++`; Eigen via `FetchContent`, `INTERFACE` library, `VectorXd`, lambdas, `std::function`, generic Euler |
+| 01 | `01_cpp_cmake_basics` | 1 pm | 2 h | `g++` by hand: compile vs link, compiler errors, warnings; explicit Euler with `std::vector`, CSV; why a build system, first `CMakeLists.txt` |
+| 02 | `02_euler_eigen` | 2 am | 2 h | why not just `g++`; Eigen via `FetchContent`, `INTERFACE` library, `VectorXd`, lambdas, `std::function`, generic Euler |
 | 03 | `03_fixed_step_rk` | 2 am | 1.5 h | Butcher tableau `struct`, generic explicit RK step, Euler/Heun/RK4 |
-| 04 | `04_convergence` | 2 am | 1 h | global/local error, observed order, work vs error, explicit midpoint rule |
+| 04 | `04_convergence` | 2 pm | 1 h | global/local error, observed order, work vs error, explicit midpoint rule |
 | 05 | `05_embedded_error` | 2 pm | 1.25 h | embedded error estimate, scaled RMS norm, step-size factor, Bogacki–Shampine |
-| 06 | `06_ode23` | 2 pm | 2 h | adaptive driver: accept/reject, FSAL, initial step, end point; comparison with SciPy `RK23` |
-| 07 | `07_ode45` | 3 am | 1 h | Dormand–Prince tableau, order conditions up to order 4, Arenstorf orbit |
-| 08 | `08_dense_output` | 3 am | 1.25 h | cubic Hermite dense output (ode23 and ode45), DOPRI continuous extension as comparison |
-| 09 | `09_mass_matrix` | 3 pm | 1.5 h | `M(t,x) ẋ = h(t,x)`: LU per evaluation, Cholesky once, sparse LDLᵀ; time-dependent `M(t)` with closed form, FE bar, double pendulum |
-| 10 | `10_benchmarks` | 3 pm | 2 h | work-precision diagrams vs SciPy; oscillator, Kepler, Arenstorf, van der Pol, Prothero–Robinson; stiffness |
-| 11 | `11_dae_benchmarks` | bonus | 2 h | saddle-point system, constraint drift, Baumgarte; particle on a circular track and knife edge (closed forms) |
+| 06 | `06_ode23` | 3 am | 2 h | adaptive driver: accept/reject, FSAL, initial step, end point; comparison with SciPy `RK23` |
+| 07 | `07_ode45` | 3 pm | 1 h | Dormand–Prince tableau, order conditions up to order 4, Arenstorf orbit |
+| 08 | `08_dense_output` | 3 pm | 1.25 h | cubic Hermite dense output (ode23 and ode45), DOPRI continuous extension as comparison |
+| 09 | `09_mass_matrix` | 4 am | 2 h | `M(t,x) ẋ = h(t,x)` and mechanical systems `q̇ = u, M(t,q) u̇ = h(t,q,u)` (no block matrix); LU per evaluation, Cholesky once; time-dependent `M(t)` with closed form; FE bar with sparse triplet assembly, fixed-size element matrices, CSC/CSR, `SimplicialLDLT`/`SparseLU`; double pendulum |
+| 10 | `10_benchmarks` | 4 pm | 2 h | work-precision diagrams vs SciPy; oscillator, Kepler, Arenstorf, van der Pol, Prothero–Robinson; stiffness |
+| 11 | `11_dae_benchmarks` | 4 pm | 2 h | symmetric saddle-point system `[M −W; −Wᵀ 0]` with LDLᵀ in natural ordering, constraint drift, Baumgarte; particle on a circular track and knife edge (closed forms) |
 
 Each notebook states its goals, gives the theory it needs, tells the student which file to open (✏️ with gaps `TODO (gap N)`, 📄 read only),
 builds and runs the programs, and ends with automatic checks and questions.
