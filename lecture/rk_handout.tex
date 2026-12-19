@@ -158,8 +158,8 @@ Initial values must satisfy $\g=\bm0$ and $\dot\g=\bm0$. The numerical solution 
 Integrating~\eqref{eq:ode} over one step gives $\x(t_{n+1})=\x(t_n)+\int_{t_n}^{t_{n+1}}\f(t,\x(t))\,\mathrm dt$. A Runge--Kutta method replaces the integral by a quadrature rule with $s$ nodes $T_i=t_n+c_ih$:
 \begin{subequations}\label{eq:rk}
 \begin{align}
-  \X_i&=\x_n+h\sum_{j=1}^{i-1}a_{ij}\Xd_j\,,\qquad \Xd_i=\f(T_i,\X_i)\,,\qquad i=1,\dots,s\,,\label{eq:rk:stage}\\
-  \x_{n+1}&=\x_n+h\sum_{i=1}^s b_i\Xd_i\,.\label{eq:rk:step}
+  \X_i&=\x_n+h\sum\nolimits_{j=1}^{i-1}a_{ij}\Xd_j\,,\qquad \Xd_i=\f(T_i,\X_i)\,,\qquad i=1,\dots,s\,,\label{eq:rk:stage}\\
+  \x_{n+1}&=\x_n+h\sum\nolimits_{i=1}^s b_i\Xd_i\,.\label{eq:rk:step}
 \end{align}
 \end{subequations}
 \mnote{$\X_i\approx\x(T_i)$ are the stage values, $\Xd_i\approx\xd(T_i)$ the stage derivatives.}
@@ -167,9 +167,9 @@ Since the sum in~\eqref{eq:rk:stage} only runs up to $i-1$ (the matrix $\A$ is s
 \[
 \renewcommand{\arraystretch}{1.2}
 \begin{array}{c|c} \cc & \A\\\hline & \bb^{\mathrm T}\end{array}
-\qquad\text{with}\qquad c_i=\sum_{j=1}^{s} a_{ij}\,.
+\qquad\text{with}\qquad c_i=\sum\nolimits_{j=1}^{s} a_{ij}\,.
 \]
-\mnote{The condition $c_i=\sum_ja_{ij}$ makes the method treat $t$ like a state variable with $\dot t=1$. It is assumed from now on.}
+\mnote{The condition $c_i=\sum\nolimits_ja_{ij}$ makes the method treat $t$ like a state variable with $\dot t=1$. It is assumed from now on.}
 
 \begin{example}
 \[
@@ -196,7 +196,7 @@ The Bogacki--Shampine tableau carries a second weight vector $\bh$ for error est
 \begin{definition}[Global error, local error, order]
 The \emph{global error} is $\bm e_n=\x_n-\x(t_n)$. The \emph{local error} is the error of a single step started on the exact solution:
 \[
-\lerr_n=\x(t_{n+1})-\Big(\x(t_n)+h\sum_{i=1}^sb_i\Xd_i\Big)\quad\text{with }\X_1=\x(t_n)\,.
+\lerr_n=\x(t_{n+1})-\Big(\x(t_n)+h\sum\nolimits_{i=1}^sb_i\Xd_i\Big)\quad\text{with }\X_1=\x(t_n)\,.
 \]
 The method has \emph{order} $p$ if $\lerr_n=\Ocal(h^{p+1})$ for every sufficiently smooth $\f$.
 \end{definition}
@@ -212,15 +212,15 @@ If $\f$ is Lipschitz continuous in $\x$ and the method has order $p$, then $\max
 For the method, insert $\X_i-\x_n=hc_i\f+\Ocal(h^2)$ into $\Xd_i=\f(\X_i)=\f+\f'(\X_i-\x_n)+\tfrac12\f''(\X_i-\x_n,\X_i-\x_n)+\dots$ twice:
 \[
 \begin{aligned}
-\X_i-\x_n&=hc_i\f+h^2\Big(\sum_ja_{ij}c_j\Big)\f'\f+\Ocal(h^3)\,,\\
-\Xd_i&=\f+hc_i\f'\f+h^2\Big(\sum_ja_{ij}c_j\,\f'\f'\f+\frac{c_i^2}{2}\f''(\f,\f)\Big)+\Ocal(h^3)\,,
+\X_i-\x_n&=hc_i\f+h^2\Big(\sum\nolimits_ja_{ij}c_j\Big)\f'\f+\Ocal(h^3)\,,\\
+\Xd_i&=\f+hc_i\f'\f+h^2\Big(\sum\nolimits_ja_{ij}c_j\,\f'\f'\f+\frac{c_i^2}{2}\f''(\f,\f)\Big)+\Ocal(h^3)\,,
 \end{aligned}
 \]
 so that
 \begin{equation}\label{eq:taylor_rk}
 \begin{aligned}
-\x_{n+1}=\x_n&+h\Big(\sum_ib_i\Big)\f+h^2\Big(\sum_ib_ic_i\Big)\f'\f\\
-&+h^3\Big(\frac12\sum_ib_ic_i^2\,\f''(\f,\f)+\sum_{i,j}b_ia_{ij}c_j\,\f'\f'\f\Big)+\Ocal(h^4)\,.
+\x_{n+1}=\x_n&+h\Big(\sum\nolimits_ib_i\Big)\f+h^2\Big(\sum\nolimits_ib_ic_i\Big)\f'\f\\
+&+h^3\Big(\frac12\sum\nolimits_ib_ic_i^2\,\f''(\f,\f)+\sum\nolimits_{i,j}b_ia_{ij}c_j\,\f'\f'\f\Big)+\Ocal(h^4)\,.
 \end{aligned}
 \end{equation}
 Comparing~\eqref{eq:taylor_exact} and~\eqref{eq:taylor_rk} term by term gives the conditions for orders 1 to 3. One more order of the same computation gives the four conditions of order 4.
@@ -230,14 +230,14 @@ Comparing~\eqref{eq:taylor_exact} and~\eqref{eq:taylor_rk} term by term gives th
 \begin{tabular}{@{}clcl@{}}
 \toprule
 order & term in the Taylor series & & condition \\\midrule
-1 & $\f$ & (1) & $\sum_i b_i=1$\\\midrule
-2 & $\f'\f$ & (2) & $\sum_i b_ic_i=\frac12$\\\midrule
-3 & $\f''(\f,\f)$ & (3a) & $\sum_i b_ic_i^2=\frac13$\\
-  & $\f'\f'\f$ & (3b) & $\sum_{i,j} b_ia_{ij}c_j=\frac16$\\\midrule
-4 & $\f'''(\f,\f,\f)$ & (4a) & $\sum_i b_ic_i^3=\frac14$\\
-  & $\f''(\f'\f,\f)$ & (4b) & $\sum_{i,j} b_ic_ia_{ij}c_j=\frac18$\\
-  & $\f'\f''(\f,\f)$ & (4c) & $\sum_{i,j} b_ia_{ij}c_j^2=\frac1{12}$\\
-  & $\f'\f'\f'\f$ & (4d) & $\sum_{i,j,k} b_ia_{ij}a_{jk}c_k=\frac1{24}$\\
+1 & $\f$ & (1) & $\sum\nolimits_i b_i=1$\\\midrule
+2 & $\f'\f$ & (2) & $\sum\nolimits_i b_ic_i=\frac12$\\\midrule
+3 & $\f''(\f,\f)$ & (3a) & $\sum\nolimits_i b_ic_i^2=\frac13$\\
+  & $\f'\f'\f$ & (3b) & $\sum\nolimits_{i,j} b_ia_{ij}c_j=\frac16$\\\midrule
+4 & $\f'''(\f,\f,\f)$ & (4a) & $\sum\nolimits_i b_ic_i^3=\frac14$\\
+  & $\f''(\f'\f,\f)$ & (4b) & $\sum\nolimits_{i,j} b_ic_ia_{ij}c_j=\frac18$\\
+  & $\f'\f''(\f,\f)$ & (4c) & $\sum\nolimits_{i,j} b_ia_{ij}c_j^2=\frac1{12}$\\
+  & $\f'\f'\f'\f$ & (4d) & $\sum\nolimits_{i,j,k} b_ia_{ij}a_{jk}c_k=\frac1{24}$\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -267,7 +267,7 @@ Bold entries violate the condition. So $\x_{n+1}$ is of order exactly $p=3$ and 
 
 \paragraph{How to test the order in code.}
 \begin{enumerate}[nosep]
-\item \emph{Order conditions as a unit test.} Compute the eight sums from the tableau and compare them with the table above (and $c_i=\sum_ja_{ij}$). This catches typos in hand-typed coefficients.
+\item \emph{Order conditions as a unit test.} Compute the eight sums from the tableau and compare them with the table above (and $c_i=\sum\nolimits_ja_{ij}$). This catches typos in hand-typed coefficients.
 \item \emph{Convergence study.} Solve a problem with known solution with constant step size $h$ and measure $e(h)=\|\x_N-\x(t_1)\|\approx Ch^p$. Then
 \begin{equation}\label{eq:eoc}
   p\approx\log_2\frac{e(h)}{e(h/2)}\,,
@@ -282,11 +282,11 @@ i.e.\ the slope in a log--log plot. Run it once with $\bb$ (expect $3$) and once
 %=====================================================================
 The same stages with the second weight vector give a second approximation
 \begin{equation}\label{eq:embedded}
-  \hat\x_{n+1}=\x_n+h\sum_{i=1}^s\hat b_i\Xd_i\qquad(\text{order }\hat p=2)\,.
+  \hat\x_{n+1}=\x_n+h\sum\nolimits_{i=1}^s\hat b_i\Xd_i\qquad(\text{order }\hat p=2)\,.
 \end{equation}
 Its local error is $\hat{\bm C}_nh^{3}+\Ocal(h^4)$, while that of $\x_{n+1}$ is only $\Ocal(h^4)$. The difference
 \begin{equation}\label{eq:err}
-  \err=\x_{n+1}-\hat\x_{n+1}=h\sum_{i=1}^s(b_i-\hat b_i)\Xd_i=\hat{\bm C}_nh^3+\Ocal(h^4)
+  \err=\x_{n+1}-\hat\x_{n+1}=h\sum\nolimits_{i=1}^s(b_i-\hat b_i)\Xd_i=\hat{\bm C}_nh^3+\Ocal(h^4)
 \end{equation}
 is therefore an estimate of the local error of the lower-order solution, obtained without any additional evaluation of $\f$. Nevertheless we continue with the more accurate $\x_{n+1}$ (\emph{local extrapolation}); $\err$ is used to choose the step size.
 \mnote{With $\bb-\bh=(-\frac5{72},\frac1{12},\frac19,-\frac18)$ the estimate is one line of code.}
@@ -298,7 +298,7 @@ is therefore an estimate of the local error of the lower-order solution, obtaine
 %=====================================================================
 The error estimate is compared with the tolerances in the scaled root-mean-square norm
 \begin{equation}\label{eq:norm}
-  r=\|\err\|=\sqrt{\frac1{n_x}\sum_{i=1}^{n_x}\Big(\frac{err_i}{sc_i}\Big)^2}\,,\qquad
+  r=\|\err\|=\sqrt{\frac1{n_x}\sum\nolimits_{i=1}^{n_x}\Big(\frac{err_i}{sc_i}\Big)^2}\,,\qquad
   sc_i=atol_i+\max\big(|x_{n,i}|,|x_{n+1,i}|\big)\,rtol\,.
 \end{equation}
 \mnote{MATLAB's \texttt{ode23} uses a max norm instead of the root mean square.}
@@ -356,9 +356,9 @@ The interpolation error is $\Ocal(h^4)$ per step, consistent with the third-orde
 \While{$t<t_1$}
   \State $h\gets\min(h,h_{\max})$; \textbf{if} $t+1.01h\geq t_1$ \textbf{then} $h\gets t_1-t$
   \For{$i=2,3,4$}
-    \State $\X_i\gets\x+h\sum_{j<i}a_{ij}\Xd_j$, \quad $\Xd_i\gets\f(t+c_ih,\X_i)$
+    \State $\X_i\gets\x+h\sum\nolimits_{j<i}a_{ij}\Xd_j$, \quad $\Xd_i\gets\f(t+c_ih,\X_i)$
   \EndFor
-  \State $\x_{\mathrm{new}}\gets\X_4$, \quad $\err\gets h\sum_i(b_i-\hat b_i)\Xd_i$ \Comment{FSAL: $\X_4=\x_{n+1}$}
+  \State $\x_{\mathrm{new}}\gets\X_4$, \quad $\err\gets h\sum\nolimits_i(b_i-\hat b_i)\Xd_i$ \Comment{FSAL: $\X_4=\x_{n+1}$}
   \State $r\gets\|\err\|$ with \eqref{eq:norm}, \quad $\tau\gets r^{-1/3}$
   \If{$r\leq1$} \Comment{accept}
      \State Hermite dense output on $[t,t+h]$ from $\x,\x_{\mathrm{new}},\Xd_1,\Xd_4$
@@ -391,7 +391,7 @@ Nothing in Algorithm~1 is specific to Bogacki--Shampine except the tableau and t
 \bh^{\mathrm T} & \frac{5179}{57600} & 0 & \frac{7571}{16695} & \frac{393}{640} & -\frac{92097}{339200} & \frac{187}{2100} & \frac1{40}
 \end{array}
 \]
-Both $\bb$ and $\bh$ satisfy all eight conditions of Section~\ref{sec:order} (order 5 of $\bb$ needs 9 more conditions, not listed). The cubic Hermite dense output~\eqref{eq:hermite} works unchanged, with $\f_n=\Xd_1$ and $\f_{n+1}=\Xd_7$, but it is only of order 3, below the order 5 of the steps. Dormand and Prince also provide a fourth-order continuous extension $\bm q(t_n+\vartheta h)=\x_n+h\sum_ib_i(\vartheta)\Xd_i$ with polynomial weights $b_i(\vartheta)$ of degree 4 (used by SciPy's \texttt{RK45}).
+Both $\bb$ and $\bh$ satisfy all eight conditions of Section~\ref{sec:order} (order 5 of $\bb$ needs 9 more conditions, not listed). The cubic Hermite dense output~\eqref{eq:hermite} works unchanged, with $\f_n=\Xd_1$ and $\f_{n+1}=\Xd_7$, but it is only of order 3, below the order 5 of the steps. Dormand and Prince also provide a fourth-order continuous extension $\bm q(t_n+\vartheta h)=\x_n+h\sum\nolimits_ib_i(\vartheta)\Xd_i$ with polynomial weights $b_i(\vartheta)$ of degree 4 (used by SciPy's \texttt{RK45}).
 
 %=====================================================================
 \section{Stability and stiffness}\label{sec:stiff}
