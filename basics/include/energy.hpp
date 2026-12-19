@@ -2,4 +2,4 @@
 
 // Declaration: name, parameter types and return type of the function.
 // The definition (the code) is in energy.cpp.
-double energy(double q, double u, double m, double kappa);
+double energy(double q, double u, double m, double c);

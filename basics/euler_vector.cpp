@@ -7,7 +7,7 @@
 #include "energy.hpp"  // our own header: found via -I basics/include
 
 int main(int argc, char** argv) {
-    const double m = 1.0, kappa = 1.0;
+    const double m = 1.0, c = 1.0;
     const double t0 = 0.0, t1 = 10.0;
     const int N = (argc > 1) ? std::atoi(argv[1]) : 200;  // number of steps, from the command line
     const double h = (t1 - t0) / N;
@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
         // ===== BEGIN SOLUTION (gap 3) =====
         t[n + 1] = t0 + (n + 1) * h;
         q[n + 1] = q[n] + h * u[n];
-        u[n + 1] = u[n] - h * kappa / m * q[n];
+        u[n + 1] = u[n] - h * c / m * q[n];
         // ===== END SOLUTION (gap 3) =====
     }
 
@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
     for (int n = 0; n <= N; ++n) {
         // TODO (gap 4): write t, q, u and the energy, separated by commas, then '\n'
         // ===== BEGIN SOLUTION (gap 4) =====
-        out << t[n] << ',' << q[n] << ',' << u[n] << ',' << energy(q[n], u[n], m, kappa) << '\n';
+        out << t[n] << ',' << q[n] << ',' << u[n] << ',' << energy(q[n], u[n], m, c) << '\n';
         // ===== END SOLUTION (gap 4) =====
     }
 

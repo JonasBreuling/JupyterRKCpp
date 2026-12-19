@@ -75,19 +75,19 @@ Always read the **first** error first; later errors are often consequences of th
 %% md
 ## 2. Explicit Euler for the harmonic oscillator
 
-The harmonic oscillator (mass $m$, spring stiffness $\kappa$) is
+The harmonic oscillator (mass $m$, spring stiffness $c$) is
 $$
-\dot q = u, \qquad m \dot u = -\kappa q, \qquad q(0) = q_0,\; u(0) = u_0 .
+\dot q = u, \qquad m \dot u = -c q, \qquad q(0) = q_0,\; u(0) = u_0 .
 $$
-With $x = (q, u)^T$ this is $\dot x = f(t, x)$ with $f(t, x) = (u, -\tfrac{\kappa}{m} q)^T$.
-The exact solution for $q_0 = 1$, $u_0 = 0$ is $q(t) = \cos(\omega t)$, $u(t) = -\omega \sin(\omega t)$ with $\omega = \sqrt{\kappa/m}$,
-and the energy $E = \tfrac12 m u^2 + \tfrac12 \kappa q^2$ is constant.
+With $x = (q, u)^T$ this is $\dot x = f(t, x)$ with $f(t, x) = (u, -\tfrac{c}{m} q)^T$.
+The exact solution for $q_0 = 1$, $u_0 = 0$ is $q(t) = \cos(\omega t)$, $u(t) = -\omega \sin(\omega t)$ with $\omega = \sqrt{c/m}$,
+and the energy $E = \tfrac12 m u^2 + \tfrac12 c q^2$ is constant.
 
 The **explicit Euler method** with constant step size $h = (t_1 - t_0)/N$ and $t_n = t_0 + n h$ reads
 $$
 x_{n+1} = x_n + h f(t_n, x_n)
 \quad\Longleftrightarrow\quad
-q_{n+1} = q_n + h u_n, \qquad u_{n+1} = u_n - h \tfrac{\kappa}{m} q_n .
+q_{n+1} = q_n + h u_n, \qquad u_{n+1} = u_n - h \tfrac{c}{m} q_n .
 $$
 
 ### C++ building blocks used below
@@ -98,7 +98,7 @@ $$
 | `const int N = 200;` | a constant: the compiler refuses to change it later |
 | `std::vector<double> q(N + 1);` | a growable array of `N + 1` doubles, all `0.0`; access with `q[n]`, size `q.size()` |
 | `for (int n = 0; n < N; ++n) { ... }` | loop with `n = 0, 1, ..., N-1` |
-| `double energy(double q, double u, double m, double kappa) { return ...; }` | a function: parameter types, return type |
+| `double energy(double q, double u, double m, double c) { return ...; }` | a function: parameter types, return type |
 | `std::ofstream out("file.csv"); out << a << ',' << b << '\n';` | write text to a file (`#include <fstream>`) |
 | `int main(int argc, char** argv)` | `argv[1]` is the first command line argument (a string); `std::atoi` turns it into an `int` |
 
@@ -106,7 +106,7 @@ The program consists of three files, as real projects do:
 
 | File | Content |
 |---|---|
-| [`basics/include/energy.hpp`](../basics/include/energy.hpp) | **header**: the *declaration* `double energy(double q, double u, double m, double kappa);` (given) |
+| [`basics/include/energy.hpp`](../basics/include/energy.hpp) | **header**: the *declaration* `double energy(double q, double u, double m, double c);` (given) |
 | [`basics/energy.cpp`](../basics/energy.cpp) | the *definition* (the code) of `energy` |
 | [`basics/euler_vector.cpp`](../basics/euler_vector.cpp) | `main` with the Euler loop; `#include "energy.hpp"` tells the compiler that `energy` exists |
 
@@ -124,7 +124,7 @@ t[n + 1] = t0 + (n + 1) * h;
 q[n + 1] = q[n] + h * ...;
 u[n + 1] = ...;
 ```
-Why would `q += h * u; u -= h * kappa / m * q;` (with plain variables instead of vectors) be a classic bug? Think about which `q` the second line sees.
+Why would `q += h * u; u -= h * c / m * q;` (with plain variables instead of vectors) be a classic bug? Think about which `q` the second line sees.
 </details>
 
 Now compile. Each `.cpp` file is compiled on its own, then both are linked. We use the options we want for real code:
@@ -218,14 +218,14 @@ Look at the exact compiler commands CMake uses with `cmake --build basics/build 
 
 ## 4. Questions
 
-1. The energy grows. Show by hand that one Euler step multiplies it by exactly $1 + h^2 \kappa/m$, so $E_N = (1 + h^2 \kappa/m)^N E_0$. Check this number against the last row of the CSV file.
+1. The energy grows. Show by hand that one Euler step multiplies it by exactly $1 + h^2 c/m$, so $E_N = (1 + h^2 c/m)^N E_0$. Check this number against the last row of the CSV file.
 2. Run `./basics/build/euler_vector 2000` (ten times more steps). How much smaller is the error of $q(t_1)$? What does this say about the order of the method?
 3. What happens if you forget `const` in `const int N` and later write `N = 5;` by accident? And with `const`?
 
 %% md solution
 **Answers.**
 
-1. $E_{n+1} = \tfrac12 m (u_n - h\tfrac{\kappa}{m} q_n)^2 + \tfrac12 \kappa (q_n + h u_n)^2 = E_n + \tfrac12 h^2 (\tfrac{\kappa^2}{m} q_n^2 + \kappa u_n^2) = (1 + h^2 \tfrac{\kappa}{m}) E_n$, since the mixed terms cancel. For $h = 0.05$, $N = 200$: $E_N = 0.5 \cdot 1.0025^{200} \approx 0.824$.
+1. $E_{n+1} = \tfrac12 m (u_n - h\tfrac{c}{m} q_n)^2 + \tfrac12 c (q_n + h u_n)^2 = E_n + \tfrac12 h^2 (\tfrac{c^2}{m} q_n^2 + c u_n^2) = (1 + h^2 \tfrac{c}{m}) E_n$, since the mixed terms cancel. For $h = 0.05$, $N = 200$: $E_N = 0.5 \cdot 1.0025^{200} \approx 0.824$.
 2. The error drops by about a factor 10: the method has order 1, the global error is $O(h)$.
 3. Without `const` the program silently computes something else; with `const` the compiler reports an error (*assignment of read-only variable*).
 
