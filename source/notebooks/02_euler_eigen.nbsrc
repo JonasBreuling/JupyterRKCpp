@@ -64,6 +64,15 @@ cmake -S . -B build -G Ninja
 
 %% md
 `-S .` is the source folder (where `CMakeLists.txt` is), `-B build` the build folder, `-G Ninja` the build tool.
+
+**Read the output.** It ends with `Build files have been written to: .../build` when everything worked. Two lines may look alarming but are harmless:
+
+* `CMake Warning (deprecated) at build/_deps/eigen3-src/CMakeLists.txt:29 (cmake_policy)`: the path tells you **whose** file it is.
+  `build/_deps/eigen3-src` is the downloaded Eigen, not our project; Eigen's CMake file uses an old CMake setting for its CUDA support, which we do not use.
+  Warnings in *our* files (`CMakeLists.txt`, `include/`, `apps/`) are the ones to fix.
+* `Configured Eigen 5.0.1-dev+<hash>`: the release is 5.0.1 (`GIT_TAG 5.0.1`). Eigen's script appends `dev` and the commit hash of the
+  *top-level* git repository, which is ours, not Eigen's. Check it with `git -C build/_deps/eigen3-src describe --tags`: it prints `5.0.1`.
+
 From now on one command builds a program, and CMake re-configures by itself when `CMakeLists.txt` changes:
 
 ```bash
