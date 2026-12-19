@@ -9,7 +9,7 @@ using namespace rk::check;
 
 int main() {
     const double eta = 0.5;
-    // TODO (gap 4): M(t) and h(t, x)
+    // TODO (gap 4): M(t) and k(t, x)
     // ===== BEGIN SOLUTION (gap 4) =====
     MassMatrix M = [eta](double t, const Vec&) -> Mat {
         Mat m(2, 2);
@@ -17,7 +17,7 @@ int main() {
              0.0, 1.0;
         return m;
     };
-    Rhs h = [eta](double t, const Vec& x) -> Vec {
+    Rhs k = [eta](double t, const Vec& x) -> Vec {
         Vec r(2);
         r << -(1.0 + eta) * x(1) + std::sin(t), 2.0 * std::cos(t);
         return r;
@@ -31,7 +31,7 @@ int main() {
     for (double tol : {1e-4, 1e-6, 1e-8}) {
         Options opt;
         opt.rtol = opt.atol = tol;
-        const Solution sol = ode23(linearly_implicit(M, h), 0.0, t1, x0, opt);
+        const Solution sol = ode23(linearly_implicit(M, k), 0.0, t1, x0, opt);
         const double err = (sol.x.back() - x_exact).norm();
         std::cout << "tol " << tol << ": " << sol.n_accepted << " steps, error " << err << '\n';
         expect(sol.success && err < 100 * tol && err < previous, "  error of the size of the tolerance");

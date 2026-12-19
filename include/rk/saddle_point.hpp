@@ -5,14 +5,14 @@
 
 namespace rk {
 
-// Solve  M udot = h + W lambda,  W^T udot = -zeta  for (udot, lambda).
+// Solve  M udot = k + W lambda,  W^T udot = -zeta  for (udot, lambda).
 // Multiplying the constraint row by -1 makes the matrix symmetric:
-//     [  M    -W ] [ udot   ]   [ h    ]
+//     [  M    -W ] [ udot   ]   [ k    ]
 //     [ -W^T   0 ] [ lambda ] = [ zeta ]
 // With u first and lambda last, LDL^T exists without pivoting (natural ordering): the first pivots are
 // those of the positive definite M, the last ones those of the negative definite Schur complement -W^T M^{-1} W.
 // Returns the stacked vector (udot, lambda).
-inline Vec saddle_point_solve(const Mat& M, const Mat& W, const Vec& h, const Vec& zeta) {
+inline Vec saddle_point_solve(const Mat& M, const Mat& W, const Vec& k, const Vec& zeta) {
     const Eigen::Index nq = M.rows(), nl = W.cols();
     Mat B = Mat::Zero(nq + nl, nq + nl);
     Vec r(nq + nl);
@@ -21,7 +21,7 @@ inline Vec saddle_point_solve(const Mat& M, const Mat& W, const Vec& h, const Ve
     B.topLeftCorner(nq, nq) = M;
     B.topRightCorner(nq, nl) = -W;
     B.bottomLeftCorner(nl, nq) = -W.transpose();
-    r << h, zeta;
+    r << k, zeta;
     // ===== END SOLUTION (gap 1) =====
     using SpMat = Eigen::SparseMatrix<double>;
     Eigen::SimplicialLDLT<SpMat, Eigen::Lower, Eigen::NaturalOrdering<SpMat::StorageIndex>> ldlt(B.sparseView());

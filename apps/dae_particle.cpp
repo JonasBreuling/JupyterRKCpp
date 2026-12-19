@@ -14,15 +14,15 @@ const double omega = 2 * M_PI;
 Vec accelerations(double t, const Vec& x, double baumgarte) {
     const Vec q = x.head(2), u = x.tail(2);
     const Mat M = Mat::Identity(2, 2);
-    // TODO (gap 2): W, h and zeta (with the Baumgarte terms 2 alpha gdot + beta^2 g, alpha = beta = baumgarte)
+    // TODO (gap 2): W, k and zeta (with the Baumgarte terms 2 alpha gdot + beta^2 g, alpha = beta = baumgarte)
     // ===== BEGIN SOLUTION (gap 2) =====
     const Mat W = q;  // 2 x 1
-    const Vec h = -omega * std::sin(t) / q.norm() * Vec((Vec(2) << -q(1), q(0)).finished());
+    const Vec k = -omega * std::sin(t) / q.norm() * Vec((Vec(2) << -q(1), q(0)).finished());
     const double g = 0.5 * (q.squaredNorm() - 1.0);
     const double gdot = q.dot(u);
     const Vec zeta = Vec::Constant(1, u.squaredNorm() + 2 * baumgarte * gdot + baumgarte * baumgarte * g);
     // ===== END SOLUTION (gap 2) =====
-    return saddle_point_solve(M, W, h, zeta);
+    return saddle_point_solve(M, W, k, zeta);
 }
 
 int main() {
@@ -40,9 +40,9 @@ int main() {
         const Solution sol = ode45(rhs, 0.0, t1, x0, opt);
         std::vector<Vec> out;  // t-wise: error of q, g, gdot, lambda - lambda_exact
         double err_q = 0.0, err_lambda = 0.0;
-        for (std::size_t k = 0; k < sol.t.size(); ++k) {
-            const double t = sol.t[k], phi = omega * std::sin(t);
-            const Vec& x = sol.x[k];
+        for (std::size_t n = 0; n < sol.t.size(); ++n) {
+            const double t = sol.t[n], phi = omega * std::sin(t);
+            const Vec& x = sol.x[n];
             const double lambda = accelerations(t, x, baumgarte)(2);
             Vec row(4);
             row << (x.head(2) - Vec((Vec(2) << std::cos(phi), std::sin(phi)).finished())).norm(),

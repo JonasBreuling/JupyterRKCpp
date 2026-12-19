@@ -1,5 +1,5 @@
 %% md
-# 09 Linearly implicit systems $M(t, x)\,\dot x = h(t, x)$
+# 09 Linearly implicit systems $M(t, x)\,\dot x = k(t, x)$
 
 **Time:** about 2 hours. **Day 4, morning.**
 
@@ -16,10 +16,10 @@
 %% md
 ## 1. One linear solve per evaluation
 
-A linearly implicit system is $M(t, x)\, \dot x = h(t, x)$ with a regular matrix $M$.
-The Runge-Kutta method is still written for $\dot x = f(t, x)$, now with $f(t, x) := M(t, x)^{-1} h(t, x)$:
-one evaluation $\dot X_i = f(T_i, X_i)$ means solving the linear system $M(T_i, X_i)\, \dot X_i = h(T_i, X_i)$.
-(The right-hand side $h(t, x)$ and the step size $h$ share the letter; the arguments tell them apart.) **Never form $M^{-1}$**: solve the system with a factorization.
+A linearly implicit system is $M(t, x)\, \dot x = k(t, x)$ with a regular matrix $M$.
+The Runge-Kutta method is still written for $\dot x = f(t, x)$, now with $f(t, x) := M(t, x)^{-1} k(t, x)$:
+one evaluation $\dot X_i = f(T_i, X_i)$ means solving the linear system $M(T_i, X_i)\, \dot X_i = k(T_i, X_i)$.
+**Never form $M^{-1}$**: solve the system with a factorization.
 
 | Situation | Eigen | Cost per evaluation |
 |---|---|---|
@@ -29,7 +29,7 @@ one evaluation $\dot X_i = f(T_i, X_i)$ means solving the linear system $M(T_i, 
 
 ### Mechanical systems
 
-Mechanical systems come as $\dot q = u$, $M(t, q)\,\dot u = h(t, q, u)$ with $n_q$ generalized coordinates $q$ and velocities $u$.
+Mechanical systems come as $\dot q = u$, $M(t, q)\,\dot u = k(t, q, u)$ with $n_q$ generalized coordinates $q$ and velocities $u$.
 With $x = (q, u)$ one could write this as one linearly implicit system with the block matrix $\operatorname{diag}(\mathbf 1, M(t, q))$,
 but that would factorize a matrix twice as large for nothing. Only the second half needs a linear solve:
 ```c++
@@ -37,15 +37,15 @@ const Eigen::Index nq = x.size() / 2;
 const Vec q = x.head(nq), u = x.tail(nq);
 Vec xdot(2 * nq);
 xdot.head(nq) = u;                                         // qdot = u: no solve
-xdot.tail(nq) = M(t, q).partialPivLu().solve(h(t, q, u));  // M(t, q) udot = h(t, q, u)
+xdot.tail(nq) = M(t, q).partialPivLu().solve(k(t, q, u));  // M(t, q) udot = k(t, q, u)
 ```
 
-The wrappers in the header turn $(M, h)$ into an ordinary `Rhs` $f$, so `ode23`/`ode45` need no change at all.
+The wrappers in the header turn $(M, k)$ into an ordinary `Rhs` $f$, so `ode23`/`ode45` need no change at all.
 A lambda can keep a factorization alive by capturing a `std::shared_ptr` to it: the factorization is computed once, when the wrapper is created,
 and shared by all copies of the lambda.
 
-**Gap 1.** `linearly_implicit`: solve $M(t, x)\,f = h(t, x)$ for $f$ with a partially pivoted LU decomposition.
-**Gap 2.** `mechanical`: $\dot q = u$ and the LU solve of $M(t, q)\,\dot u = h(t, q, u)$, as above.
+**Gap 1.** `linearly_implicit`: solve $M(t, x)\,f = k(t, x)$ for $f$ with a partially pivoted LU decomposition.
+**Gap 2.** `mechanical`: $\dot q = u$ and the LU solve of $M(t, q)\,\dot u = k(t, q, u)$, as above.
 **Gap 3.** `mechanical_constant`: the same with the Cholesky factorization `llt` that was computed once.
 
 %% md
@@ -56,14 +56,14 @@ and shared by all copies of the lambda.
 
 The smallest test that the linear solve is done at the right time $T_i$: for a parameter $\eta$,
 $$
-\underbrace{\begin{pmatrix} 1 & \eta t \\ 0 & 1 \end{pmatrix}}_{M(t)} \dot x = \underbrace{\begin{pmatrix} -(1 + \eta) x_2 + \sin t \\ 2 \cos t \end{pmatrix}}_{h(t, x)},
+\underbrace{\begin{pmatrix} 1 & \eta t \\ 0 & 1 \end{pmatrix}}_{M(t)} \dot x = \underbrace{\begin{pmatrix} -(1 + \eta) x_2 + \sin t \\ 2 \cos t \end{pmatrix}}_{k(t, x)},
 \qquad x(0) = (1, 0),
 \qquad
 x_1(t) = \cos t - 2 \eta t \sin t, \quad x_2(t) = 2 \sin t .
 $$
 $M(t)$ is regular for all $t$ but not symmetric, so the LU wrapper is the right one.
 
-**Gap 4.** $M(t)$ and $h(t, x)$.
+**Gap 4.** $M(t)$ and $k(t, x)$.
 
 %% md
 ✏️ **Open [`apps/test_09_time_mass.cpp`](../apps/test_09_time_mass.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
@@ -87,7 +87,7 @@ q(t) = \Phi \bigl( \cos(\Omega t)\, \Phi^T M q_0 + \Omega^{-1} \sin(\Omega t)\, 
 $$
 Eigen computes $\Phi$ and $\omega_j^2$ with `Eigen::GeneralizedSelfAdjointEigenSolver`.
 
-As a mechanical system: $\dot q = u$, $M \dot u = h(t, q, u) = -K q$.
+As a mechanical system: $\dot q = u$, $M \dot u = k(t, q, u) = -K q$.
 
 ### Sparse matrices in Eigen
 
@@ -139,10 +139,10 @@ Sparse direct solvers factorize once (`solver.compute(A)`) and then solve cheapl
 | `Eigen::SparseLU<SpMat>` | general square | needs `#include <Eigen/SparseLU>` |
 | `Eigen::ConjugateGradient<SpMat>` | SPD, very large | iterative, no factorization |
 
-`mechanical_sparse<Solver>(M, h)` in the header takes the solver class as a template parameter (default `SimplicialLDLT`).
+`mechanical_sparse<Solver>(M, k)` in the header takes the solver class as a template parameter (default `SimplicialLDLT`).
 
 **Gap 5.** Assemble $M$ and $K$ with triplets from `Me` and `Ke` (the loops over the elements and their nodes are prepared).
-**Gap 6.** The force $h(t, q, u) = -K q$ with the sparse $K$.
+**Gap 6.** The force $k(t, q, u) = -K q$ with the sparse $K$.
 
 The program then solves the same problem four times with `ode45`: `mechanical` (LU in every evaluation), `mechanical_constant` (Cholesky once), `mechanical_sparse` (sparse $LDL^T$ once, and sparse LU once),
 and times them with `<chrono>`.
@@ -177,14 +177,14 @@ the problem becomes (mildly) **stiff**. You will meet this again in notebook 10.
 Two point masses $m_1, m_2$ on massless rods $\ell_1, \ell_2$, angles $\varphi_1, \varphi_2$ from the vertical, gravity $g$. With $q = (\varphi_1, \varphi_2)$, $u = \dot q$:
 $$
 M(q) = \begin{pmatrix} (m_1 + m_2)\ell_1^2 & m_2 \ell_1 \ell_2 \cos(\varphi_1 - \varphi_2) \\ m_2 \ell_1 \ell_2 \cos(\varphi_1 - \varphi_2) & m_2 \ell_2^2 \end{pmatrix}, \quad
-h(q, u) = \begin{pmatrix} -m_2 \ell_1 \ell_2 \sin(\varphi_1 - \varphi_2)\, u_2^2 - (m_1 + m_2) g \ell_1 \sin \varphi_1 \\ m_2 \ell_1 \ell_2 \sin(\varphi_1 - \varphi_2)\, u_1^2 - m_2 g \ell_2 \sin\varphi_2 \end{pmatrix} .
+k(q, u) = \begin{pmatrix} -m_2 \ell_1 \ell_2 \sin(\varphi_1 - \varphi_2)\, u_2^2 - (m_1 + m_2) g \ell_1 \sin \varphi_1 \\ m_2 \ell_1 \ell_2 \sin(\varphi_1 - \varphi_2)\, u_1^2 - m_2 g \ell_2 \sin\varphi_2 \end{pmatrix} .
 $$
 The motion is chaotic, so there is no closed-form solution, but the energy
 $E = \tfrac12 u^T M(q) u - (m_1 + m_2) g \ell_1 \cos\varphi_1 - m_2 g \ell_2 \cos\varphi_2$ is conserved: its drift measures the accuracy.
 
-The function `mass(q)` is given; `mechanical(M, h)` does the rest.
+The function `mass(q)` is given; `mechanical(M, k)` does the rest.
 
-**Gap 7.** The generalized forces $h(q, u)$.
+**Gap 7.** The generalized forces $k(q, u)$.
 
 %% md
 ✏️ **Open [`apps/double_pendulum.cpp`](../apps/double_pendulum.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
@@ -211,5 +211,5 @@ ax.set_aspect("equal"); ax.legend(); plt.show()
 **Answers.**
 
 1. The number of steps is the same for all four (same `Rhs` mathematically). Dense LU costs $O(n^3)$ per evaluation, Cholesky-once $O(n^2)$, sparse $LDL^T$/LU-once $O(n)$ (tridiagonal: no fill-in); for $N_e = 160$ the dense LU variant is by far the slowest, and the sparse variants the fastest. Exact timings depend on the machine.
-2. Factorizing a $2 \times 2$ (or $4 \times 4$) matrix costs a few dozen flops, negligible against the evaluation of $h$. For large configuration-dependent $M(q)$ (flexible multibody systems) the factorization dominates; then exploit sparsity and structure, or reuse factorizations.
+2. Factorizing a $2 \times 2$ (or $4 \times 4$) matrix costs a few dozen flops, negligible against the evaluation of $k$. For large configuration-dependent $M(q)$ (flexible multibody systems) the factorization dominates; then exploit sparsity and structure, or reuse factorizations.
 3. After a few time units the trajectories differ completely (chaos: perturbations grow exponentially). Run it and look at the time where the angles differ by more than 0.1. A reference solution only makes sense on a short interval or for invariants such as the energy.

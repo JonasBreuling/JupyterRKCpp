@@ -2,7 +2,7 @@
 
 Self-study workshop (4 days) in which students write their own `ode23` and `ode45`
 (explicit embedded Runge-Kutta methods with step-size control and dense output) in C++17 with CMake and Eigen,
-apply them to linearly implicit systems `M(t,x) ẋ = h(t,x)` (one evaluation of `f` solves `M f = h`), run benchmarks with closed-form solutions,
+apply them to linearly implicit systems `M(t,x) ẋ = k(t,x)` (one evaluation of `f` solves `M f = k`), run benchmarks with closed-form solutions,
 and, as a bonus, to constrained mechanical systems (DAEs) after index reduction.
 The notation follows the lecture notes *Differential Algebraic Equations I & II* (J. Breuling) and the lecture handout (`lecture/`).
 
@@ -57,7 +57,7 @@ cmake --build build --target test_06_ode23 && ./build/test_06_ode23             
 | 06 | `06_ode23` | 3 am | 2 h | adaptive driver: accept/reject, FSAL, initial step, end point; comparison with SciPy `RK23` |
 | 07 | `07_ode45` | 3 pm | 1 h | Dormand–Prince tableau, order conditions up to order 4, Arenstorf orbit |
 | 08 | `08_dense_output` | 3 pm | 1.25 h | cubic Hermite dense output (ode23 and ode45), DOPRI continuous extension as comparison |
-| 09 | `09_mass_matrix` | 4 am | 2 h | `M(t,x) ẋ = h(t,x)` and mechanical systems `q̇ = u, M(t,q) u̇ = h(t,q,u)` (no block matrix); LU per evaluation, Cholesky once; time-dependent `M(t)` with closed form; FE bar with sparse triplet assembly, fixed-size element matrices, CSC/CSR, `SimplicialLDLT`/`SparseLU`; double pendulum |
+| 09 | `09_mass_matrix` | 4 am | 2 h | `M(t,x) ẋ = k(t,x)` and mechanical systems `q̇ = u, M(t,q) u̇ = k(t,q,u)` (no block matrix); LU per evaluation, Cholesky once; time-dependent `M(t)` with closed form; FE bar with sparse triplet assembly, fixed-size element matrices, CSC/CSR, `SimplicialLDLT`/`SparseLU`; double pendulum |
 | 10 | `10_benchmarks` | 4 pm | 2 h | work-precision diagrams vs SciPy; oscillator, Kepler, Arenstorf, van der Pol, Prothero–Robinson; stiffness |
 | 11 | `11_dae_benchmarks` | 4 pm | 2 h | symmetric saddle-point system `[M −W; −Wᵀ 0]` with LDLᵀ in natural ordering, constraint drift, Baumgarte; particle on a circular track and knife edge (closed forms) |
 

@@ -23,15 +23,15 @@ std::vector<Vec> explicit_euler(const Rhs& f, double t0, double t1, const Vec& x
 }
 
 int main() {
-    const double m = 1.0, k = 4.0, t0 = 0.0, t1 = 10.0;
+    const double m = 1.0, kappa = 4.0, t0 = 0.0, t1 = 10.0;
     const int N = 400;
     const double h = (t1 - t0) / N;
 
     // TODO (gap 5): right-hand side of the harmonic oscillator, x = (q, u)
     // ===== BEGIN SOLUTION (gap 5) =====
-    Rhs oscillator = [m, k](double /*t*/, const Vec& x) -> Vec {
+    Rhs oscillator = [m, kappa](double /*t*/, const Vec& x) -> Vec {
         Vec xdot(2);
-        xdot << x(1), -k / m * x(0);
+        xdot << x(1), -kappa / m * x(0);
         return xdot;
     };
     // ===== END SOLUTION (gap 5) =====
@@ -45,7 +45,7 @@ int main() {
     write_csv("euler_eigen.csv", t, x, {"q", "u"});
 
     Mat G(2, 2);
-    G << 1.0, h, -h * k / m, 1.0;
+    G << 1.0, h, -h * kappa / m, 1.0;
     Vec xN = x0;
     for (int n = 0; n < N; ++n) xN = G * xN;
     expect_near((x[N] - xN).norm(), 0.0, 1e-10, "oscillator: x_N = G^N x_0");

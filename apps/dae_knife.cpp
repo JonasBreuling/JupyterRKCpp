@@ -14,15 +14,15 @@ Vec accelerations(const Vec& x) {
     const double phi = x(2), u = x(3), v = x(4), om = x(5);
     const Vec diag = (Vec(3) << m, m, theta).finished();
     const Mat M = diag.asDiagonal();
-    // TODO (gap 3): W, h and zeta
+    // TODO (gap 3): W, k and zeta
     // ===== BEGIN SOLUTION (gap 3) =====
     Mat W(3, 1);
     W << -std::cos(phi), std::sin(phi), 0.0;
-    Vec h(3);
-    h << 0.0, m * grav * std::sin(slope), 0.0;
+    Vec k(3);
+    k << 0.0, m * grav * std::sin(slope), 0.0;
     const Vec zeta = Vec::Constant(1, om * (u * std::sin(phi) + v * std::cos(phi)));
     // ===== END SOLUTION (gap 3) =====
-    return saddle_point_solve(M, W, h, zeta);
+    return saddle_point_solve(M, W, k, zeta);
 }
 
 int main() {
@@ -40,9 +40,9 @@ int main() {
         const Solution sol = ode45(rhs, 0.0, 4 * M_PI / Omega, x0, opt);
         std::vector<Vec> out;
         double err_q = 0.0, err_lambda = 0.0;
-        for (std::size_t k = 0; k < sol.t.size(); ++k) {
-            const double t = sol.t[k];
-            const Vec& x = sol.x[k];
+        for (std::size_t n = 0; n < sol.t.size(); ++n) {
+            const double t = sol.t[n];
+            const Vec& x = sol.x[n];
             const Vec q_exact = (Vec(3) << c / Omega * (t / 2 - std::sin(2 * Omega * t) / (4 * Omega)),
                                  c / (2 * Omega * Omega) * std::pow(std::sin(Omega * t), 2), Omega * t).finished();
             const double lambda_exact = -2 * m * c * std::sin(Omega * t);

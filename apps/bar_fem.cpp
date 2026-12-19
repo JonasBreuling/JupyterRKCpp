@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
     using SpMatRow = Eigen::SparseMatrix<double, Eigen::RowMajor>;
 
     // Assembly with triplets (row, column, value): every element adds Me and Ke at its two nodes.
-    // Element e connects the nodes e and e+1 (0 and Ne are fixed, free node k has index k-1).
+    // Element e connects the nodes e and e+1 (0 and Ne are fixed, free node j has index j-1).
     // Entries with the same (row, column) are summed by setFromTriplets.
     std::vector<Eigen::Triplet<double>> trip_M, trip_K;
     for (int e = 0; e < Ne; ++e) {
@@ -71,10 +71,10 @@ int main(int argc, char** argv) {
                   << " ms, dense " << t_dense << " ms\n";
     }
 
-    // mechanical system  qdot = u,  M udot = h(t, q, u) = -K q   (sparse matrix-vector product)
-    // TODO (gap 6): the force h(t, q, u) = -K q, with the sparse K
+    // mechanical system  qdot = u,  M udot = k(t, q, u) = -K q   (sparse matrix-vector product)
+    // TODO (gap 6): the force k(t, q, u) = -K q, with the sparse K
     // ===== BEGIN SOLUTION (gap 6) =====
-    Force h = [K_sparse](double, const Vec& q, const Vec&) -> Vec { return -(K_sparse * q); };
+    Force k = [K_sparse](double, const Vec& q, const Vec&) -> Vec { return -(K_sparse * q); };
     // ===== END SOLUTION (gap 6) =====
 
     // initial value: "plucked" bar, triangle with peak 0.01 at s = 0.3, at rest
@@ -98,10 +98,10 @@ int main(int argc, char** argv) {
     opt.rtol = opt.atol = 1e-6;
     struct Variant { std::string name; Rhs rhs; };
     const std::vector<Variant> variants = {
-        {"LU every evaluation", mechanical([M](double, const Vec&) { return M; }, h)},
-        {"Cholesky once", mechanical_constant(M, h)},
-        {"sparse LDLT once", mechanical_sparse(M_sparse, h)},
-        {"sparse LU once", mechanical_sparse<Eigen::SparseLU<SpMat>>(M_sparse, h)}};
+        {"LU every evaluation", mechanical([M](double, const Vec&) { return M; }, k)},
+        {"Cholesky once", mechanical_constant(M, k)},
+        {"sparse LDLT once", mechanical_sparse(M_sparse, k)},
+        {"sparse LU once", mechanical_sparse<Eigen::SparseLU<SpMat>>(M_sparse, k)}};
     for (const Variant& v : variants) {
         const auto start = std::chrono::steady_clock::now();
         const Solution sol = ode45(v.rhs, 0.0, T, x0, opt);

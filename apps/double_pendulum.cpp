@@ -25,10 +25,10 @@ double energy(const Vec& x) {
 
 int main() {
     MechMassMatrix M = [](double, const Vec& q) -> Mat { return mass(q); };
-    Force h = [](double, const Vec& q, const Vec& u) -> Vec {
+    Force k = [](double, const Vec& q, const Vec& u) -> Vec {
         const double s = m2 * l1 * l2 * std::sin(q(0) - q(1));
         Vec f(2);
-        // TODO (gap 7): the generalized forces h(q, u)
+        // TODO (gap 7): the generalized forces k(q, u)
         // ===== BEGIN SOLUTION (gap 7) =====
         f << -s * u(1) * u(1) - (m1 + m2) * g * l1 * std::sin(q(0)),
               s * u(0) * u(0) - m2 * g * l2 * std::sin(q(1));
@@ -41,7 +41,7 @@ int main() {
     for (double tol : {1e-6, 1e-8, 1e-10}) {
         Options opt;
         opt.rtol = opt.atol = tol;
-        const Solution sol = ode45(mechanical(M, h), 0.0, 20.0, x0, opt);
+        const Solution sol = ode45(mechanical(M, k), 0.0, 20.0, x0, opt);
         double drift = 0.0;
         for (const Vec& x : sol.x) drift = std::max(drift, std::abs(energy(x) - energy(x0)));
         std::cout << "tol " << tol << ": " << sol.n_accepted << " steps, max energy drift " << drift << '\n';
