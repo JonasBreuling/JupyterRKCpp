@@ -210,7 +210,7 @@ sh("g++ -std=c++17 -O2 hello_setup.cpp -o hello_setup && ./hello_setup")
 %% md
 ## Done
 
-If the last cell printed the welcome line, continue with **01_cpp_cmake_basics**.
+If the last cell printed the welcome line, continue with [01_cpp_cmake_basics](01_cpp_cmake_basics.ipynb).
 
 Every following notebook starts with the same first cell: it moves into `~/work/{{COURSE_DIR}}` and loads the helpers.
 If it says that the folder is missing, run this notebook again.

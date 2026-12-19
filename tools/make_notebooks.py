@@ -85,6 +85,10 @@ def build(path, flavor):
         text = transform(text, flavor).replace("{{COURSE_DIR}}", cfg["course_dir"])
         cell = nbf.v4.new_markdown_cell(text) if c["type"] == "md" else nbf.v4.new_code_cell(text)
         nb.cells.append(cell)
+    nxt = NEXT.get(path.stem)
+    if nxt and path.stem != "00_setup":  # 00 links to 01 in its own text
+        nb.cells.append(nbf.v4.new_markdown_cell(
+            f"---\n**Next:** [{nxt}]({nxt}.ipynb)"))
     if flavor == "solution":
         nb.cells.insert(0, nbf.v4.new_markdown_cell(
             "> **Reference solution.** Do not hand this notebook to students. "
@@ -93,6 +97,10 @@ def build(path, flavor):
     for i, cell in enumerate(nb.cells):
         cell["id"] = f"{path.stem[:2]}-{i:02d}"
     return nb
+
+
+_ALL = sorted(x.stem for x in SRC.glob("*.nbsrc"))
+NEXT = dict(zip(_ALL, _ALL[1:]))  # links to the following notebook (relative, opens in JupyterLab / VS Code)
 
 
 def main(names=None):
