@@ -55,13 +55,14 @@
 
 \noindent This handout contains the theory needed to write an adaptive explicit Runge--Kutta solver in the style of MATLAB's \texttt{ode23} or SciPy's \texttt{RK23}. It is organised along the ingredients of such a solver:
 \begin{enumerate}[nosep,label=(\roman*)]
-  \item a right-hand side $\f(t,\x)$, possibly given through a mass matrix (Section~\ref{sec:problem});
+  \item a right-hand side $\f(t,\x)$, possibly given through a mass matrix or a saddle point system (Section~\ref{sec:problem});
   \item one step of an explicit Runge--Kutta method (Section~\ref{sec:erk});
   \item a method of known order, checked with the order conditions (Section~\ref{sec:order});
   \item an embedded method that estimates the local error (Section~\ref{sec:embedded});
   \item an error norm and a step-size controller, including the first step (Section~\ref{sec:control});
   \item dense output by cubic Hermite interpolation (Section~\ref{sec:dense});
-  \item the algorithm that puts it together (Section~\ref{sec:algorithm}) and test problems with known solutions (Section~\ref{sec:benchmarks}).
+  \item the algorithm that puts it together (Section~\ref{sec:algorithm});
+  \item the step to \texttt{ode45} (Section~\ref{sec:ode45}), stiffness (Section~\ref{sec:stiff}) and the test problems of the course (Section~\ref{sec:benchmarks}).
 \end{enumerate}
 
 \paragraph{Notation.}
@@ -101,31 +102,50 @@ with a regular mass matrix $\M$. They are of the form~\eqref{eq:ode} with $\f(t,
 \begin{equation}\label{eq:linsolve}
   \text{evaluate }\M(t,\x)\text{ and }\hh(t,\x)\,,\qquad\text{solve }\M(t,\x)\,\f=\hh(t,\x)\text{ for }\f\,.
 \end{equation}
-\mnote{In C++ with Eigen: \texttt{PartialPivLU} for general $\M$, \texttt{LLT} for symmetric positive definite $\M$, \texttt{SparseLU} for sparse $\M$. A constant $\M$ is factorised once.}
 \mnote{The step size $h$ and the right-hand side $\hh(t,\x)$ share a letter; the arguments tell them apart.}
+The factorization to use depends on $\M$:
+\begin{center}\small
+\begin{tabular}{@{}p{3.4cm}p{5.6cm}l@{}}
+\toprule
+mass matrix & factorization (Eigen) & cost per $\f$\\\midrule
+general $\M(t,\x)$ & LU with partial pivoting, in every evaluation & $\Ocal(n^3)$\\
+constant, symmetric positive definite & Cholesky $\bm L\bm L^{\mathrm T}$ (\texttt{LLT}), once & $\Ocal(n^2)$\\
+constant, sparse, symmetric positive definite & sparse $\bm L\bm D\bm L^{\mathrm T}$ (\texttt{SimplicialLDLT}), once & $\Ocal(\mathrm{nnz})$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Mechanical systems.} With $n_q$ generalized coordinates $\q$ and velocities $\uu$, symmetric positive definite mass matrix $\M(t,\q)$ and generalized forces $\hh(t,\q,\uu)$,
+\begin{equation}\label{eq:mech}
+  \dot\q=\uu\,,\qquad \M(t,\q)\,\dot\uu=\hh(t,\q,\uu)\,,\qquad \x=\begin{pmatrix}\q\\\uu\end{pmatrix}\in\R^{2n_q}\,.
+\end{equation}
+This is~\eqref{eq:mass} with the block matrix $\operatorname{diag}(\one,\M)$, but only the second half needs a linear solve: $\f(t,\x)=(\uu,\dot\uu)$ with $\M(t,\q)\dot\uu=\hh(t,\q,\uu)$, a system of size $n_q$ instead of $2n_q$.
+\mnote{In code: $\q$ and $\uu$ are the first and second half of $\x$ (\texttt{x.head(nq)}, \texttt{x.tail(nq)}).}
 
 \begin{example}[Harmonic oscillator]\label{ex:osc}
-A mass $m$ on a spring with stiffness $k$, position $q$ and velocity $u$:
-\[
-\underbrace{\begin{pmatrix}1&0\\0&m\end{pmatrix}}_{\M}\begin{pmatrix}\dot q\\\dot u\end{pmatrix}=\underbrace{\begin{pmatrix}u\\-kq\end{pmatrix}}_{\hh(t,\x)}\,,\qquad
-\x=\begin{pmatrix}q\\u\end{pmatrix}.
-\]
+A mass $m$ on a spring with stiffness $k$: $\dot q=u$, $m\dot u=-kq$, i.e.\ $\M=m$, $\hh=-kq$ in~\eqref{eq:mech}.
 \end{example}
 
-\begin{example}[Constrained mechanical system]\label{ex:mech}
-Coordinates $\q$, velocities $\uu$, symmetric positive definite mass matrix $\M(t,\q)$, applied forces $\hh(t,\q,\uu)$ and constraints $\g(t,\q)=\bm0$ with $\W(t,\q)^{\mathrm T}=\partial\g/\partial\q$ lead to
-\begin{equation}\label{eq:mech}
-  \dot\q=\uu\,,\qquad \M(t,\q)\,\dot\uu=\hh(t,\q,\uu)+\W(t,\q)\,\bm\lambda\,,\qquad \bm0=\g(t,\q)\,,
+\paragraph{Constrained mechanical systems.} If the motion is restricted by constraints $\g(t,\q)=\bm0$ with $\W(t,\q)^{\mathrm T}=\partial\g/\partial\q$ of full rank, unknown constraint forces $\W\bm\lambda$ appear:
+\begin{equation}\label{eq:dae}
+  \dot\q=\uu\,,\qquad \M(t,\q)\,\dot\uu=\hh(t,\q,\uu)+\W(t,\q)\,\bm\lambda\,,\qquad \bm0=\g(t,\q)\,.
 \end{equation}
-where the constraint forces $\W\bm\lambda$ are unknown. Differentiating the constraint twice gives $\ddot\g=\W^{\mathrm T}\dot\uu+\bm\zeta(t,\q,\uu)=\bm0$, where $\bm\zeta$ collects the remaining terms. Together with the equation of motion this is a linear system for the accelerations and the multipliers,
+There is no equation for $\bm\lambda$, so an explicit method cannot be applied directly. Differentiating the constraint twice gives
+\[
+\bm0=\dot\g=\W^{\mathrm T}\uu+\frac{\partial\g}{\partial t}\,,\qquad \bm0=\ddot\g=\W^{\mathrm T}\dot\uu+\bm\zeta(t,\q,\uu)\,,
+\]
+where $\bm\zeta$ collects all terms without $\dot\uu$. Replacing $\g=\bm0$ by $\ddot\g=\bm0$, every evaluation of $\f$ solves the linear \emph{saddle point system}
 \begin{equation}\label{eq:saddle}
-  \begin{pmatrix}\M & -\W\\ \W^{\mathrm T} & \bm0\end{pmatrix}
+  \begin{pmatrix}\M & -\W\\ -\W^{\mathrm T} & \bm0\end{pmatrix}
   \begin{pmatrix}\dot\uu\\ \bm\lambda\end{pmatrix}
-  =\begin{pmatrix}\hh\\ -\bm\zeta\end{pmatrix}.
+  =\begin{pmatrix}\hh\\ \bm\zeta\end{pmatrix}
 \end{equation}
-\mnote{Initial values must satisfy $\g=\bm0$ and $\dot\g=\W^{\mathrm T}\uu+\partial\g/\partial t=\bm0$.}
-With $\x=(\q,\uu)$, one evaluation of $\f(t,\x)=(\uu,\dot\uu)$ is one solve of~\eqref{eq:saddle}; $\bm\lambda$ is a by-product. Since only $\ddot\g=\bm0$ is enforced, the numerical solution slowly drifts away from $\g=\bm0$ and $\dot\g=\bm0$. This drift is of the size of the integration error and worth monitoring.
-\end{example}
+for $\dot\uu$ and $\bm\lambda$, and returns $\f=(\uu,\dot\uu)$; $\bm\lambda$ is a by-product.
+\mnote{The constraint row $\W^{\mathrm T}\dot\uu=-\bm\zeta$ is multiplied by $-1$ to make the matrix symmetric.}
+The matrix is symmetric but indefinite, so Cholesky is not possible. With $\dot\uu$ ordered first, an $\bm L\bm D\bm L^{\mathrm T}$ decomposition without pivoting exists: eliminating $\dot\uu$ gives the positive pivots of $\M$, and the remaining Schur complement $-\W^{\mathrm T}\M^{-1}\W$ is negative definite. In Eigen: \texttt{SimplicialLDLT} with \texttt{NaturalOrdering}.
+
+Initial values must satisfy $\g=\bm0$ and $\dot\g=\bm0$. The numerical solution only satisfies $\ddot\g=\bm0$; integration errors are integrated twice, and $\g$ slowly \emph{drifts} away from zero. Baumgarte stabilization replaces $\bm\zeta$ by $\bm\zeta+2\alpha\dot\g+\beta^2\g$, so that the constraint error obeys a damped oscillator and decays ($\alpha=\beta$: critical damping).
+\mnote{For velocity constraints $\bm\gamma=\W^{\mathrm T}\uu=\bm0$ (no sliding sideways, rolling) one differentiation suffices: $\dot{\bm\gamma}=\W^{\mathrm T}\dot\uu+\bm\zeta$.}
 
 %=====================================================================
 \section{Explicit Runge--Kutta methods}\label{sec:erk}
@@ -248,7 +268,7 @@ Bold entries violate the condition. So $\x_{n+1}$ is of order exactly $p=3$ and 
   p\approx\log_2\frac{e(h)}{e(h/2)}\,,
 \end{equation}
 i.e.\ the slope in a log--log plot. Run it once with $\bb$ (expect $3$) and once with $\bh$ (expect $2$).
-\item \emph{Use a nonlinear, non-autonomous test problem.} For $\dot x=\lambda x$ only the conditions $\bb^{\mathrm T}\one$, $\bb^{\mathrm T}\cc$, $\bb^{\mathrm T}\A\cc$, $\bb^{\mathrm T}\A\A\cc$ matter (all other terms in the table vanish). A wrong coefficient that only affects, e.g., (3a) stays invisible there.
+\item \emph{Use a nonlinear, non-autonomous test problem} such as $\dot x=-tx^2$ (Section~\ref{sec:benchmarks}). For $\dot x=\lambda x$ only the conditions $\bb^{\mathrm T}\one$, $\bb^{\mathrm T}\cc$, $\bb^{\mathrm T}\A\cc$, $\bb^{\mathrm T}\A\A\cc$ matter (all other terms in the table vanish). A wrong coefficient that only affects, e.g., (3a) stays invisible there.
 \end{enumerate}
 \mnote{For $\dot x=\lambda x$ the method gives $x_{n+1}=R(h\lambda)x_n$ with $R(z)=1+z+\frac{z^2}2+\frac{z^3}6+\Ocal(z^4)$ for order 3.}
 
@@ -287,7 +307,8 @@ In practice a safety factor and limits are added,
 \begin{equation}\label{eq:hnew}
   h_{n+1}=h_n\max\big(\tau_{\min},\min(fac\cdot\tau_n,\ \tau_{\max})\big)\,,\qquad fac=0.9\,,\ \tau_{\min}=0.2\,,\ \tau_{\max}=5\,.
 \end{equation}
-After a rejection the step is repeated from $t_n$ with the smaller step size, and $\tau_{\max}=1$ is used for the next accepted step. The last step is shortened to end exactly at $t_1$.
+After a rejection the step is repeated from $t_n$ with the smaller step size
+\[h_n\max\big(\tau_{\min},\min(fac\cdot\tau_n,1)\big)\,,\] and the step after a rejection may not grow either. The end point is hit exactly: if $t_n+1.01\,h\geq t_1$, the step is set to $h=t_1-t_n$ (the factor $1.01$ avoids a tiny last step). Optionally $h$ is bounded by a maximal step size $h_{\max}$.
 
 \paragraph{Initial step size.} A simple heuristic (Hairer, N\o rsett, Wanner) with $sc_i=atol_i+|x_{0,i}|\,rtol$ in~\eqref{eq:norm}:
 \begin{enumerate}[nosep]
@@ -328,7 +349,7 @@ The interpolation error is $\Ocal(h^4)$ per step, consistent with the third-orde
 \begin{algorithmic}[1]
 \State $t\gets t_0$, $\x\gets\x_0$, $\Xd_1\gets\f(t,\x)$, initial step size $h$, $\textit{rejected}\gets\text{false}$
 \While{$t<t_1$}
-  \State $h\gets\min(h,t_1-t)$
+  \State $h\gets\min(h,h_{\max})$; \textbf{if} $t+1.01h\geq t_1$ \textbf{then} $h\gets t_1-t$
   \For{$i=2,3,4$}
     \State $\X_i\gets\x+h\sum_{j<i}a_{ij}\Xd_j$, \quad $\Xd_i\gets\f(t+c_ih,\X_i)$
   \EndFor
@@ -339,7 +360,7 @@ The interpolation error is $\Ocal(h^4)$ per step, consistent with the third-orde
      \State $t\gets t+h$, \ $\x\gets\x_{\mathrm{new}}$, \ $\Xd_1\gets\Xd_4$
      \State $h\gets h\max\big(\tau_{\min},\min(fac\,\tau,\ \textit{rejected}\,?\,1:\tau_{\max})\big)$, \ $\textit{rejected}\gets\text{false}$
   \Else \Comment{reject and retry}
-     \State $h\gets h\max(\tau_{\min},fac\,\tau)$, \ $\textit{rejected}\gets\text{true}$
+     \State $h\gets h\max\big(\tau_{\min},\min(fac\,\tau,1)\big)$, \ $\textit{rejected}\gets\text{true}$
   \EndIf
 \EndWhile
 \end{algorithmic}
@@ -347,50 +368,111 @@ The interpolation error is $\Ocal(h^4)$ per step, consistent with the third-orde
 \mnote{Count the evaluations of $\f$ and the accepted and rejected steps: they are the cost in a work--precision diagram (error over number of evaluations).}
 
 %=====================================================================
-\section{Test problems with closed-form solutions}\label{sec:benchmarks}
+\section{From \texttt{ode23} to \texttt{ode45}}\label{sec:ode45}
 %=====================================================================
-All closed-form solutions below were verified symbolically, and Algorithm~1 was run on each of them (Table~\ref{tab:checks}).
+Nothing in Algorithm~1 is specific to Bogacki--Shampine except the tableau and the orders. \texttt{ode45} uses the Dormand--Prince 5(4) pair: $s=7$ stages, FSAL, $p=5$, $\hat p=4$, so six new evaluations per step and the exponent $1/(\hat p+1)=1/5$ in~\eqref{eq:tau} (in the code: $1/(\min(p,\hat p)+1)$).
+\[
+\renewcommand{\arraystretch}{1.35}
+\setlength{\arraycolsep}{3pt}
+\begin{array}{c|ccccccc}
+0 &&&&&&&\\
+\frac15 & \frac15 &&&&&&\\
+\frac3{10} & \frac3{40} & \frac9{40} &&&&&\\
+\frac45 & \frac{44}{45} & -\frac{56}{15} & \frac{32}9 &&&&\\
+\frac89 & \frac{19372}{6561} & -\frac{25360}{2187} & \frac{64448}{6561} & -\frac{212}{729} &&&\\
+1 & \frac{9017}{3168} & -\frac{355}{33} & \frac{46732}{5247} & \frac{49}{176} & -\frac{5103}{18656} &&\\
+1 & \frac{35}{384} & 0 & \frac{500}{1113} & \frac{125}{192} & -\frac{2187}{6784} & \frac{11}{84} &\\\hline
+\bb^{\mathrm T} & \frac{35}{384} & 0 & \frac{500}{1113} & \frac{125}{192} & -\frac{2187}{6784} & \frac{11}{84} & 0\\
+\bh^{\mathrm T} & \frac{5179}{57600} & 0 & \frac{7571}{16695} & \frac{393}{640} & -\frac{92097}{339200} & \frac{187}{2100} & \frac1{40}
+\end{array}
+\]
+Both $\bb$ and $\bh$ satisfy all eight conditions of Section~\ref{sec:order} (order 5 of $\bb$ needs 9 more conditions, not listed). The cubic Hermite dense output~\eqref{eq:hermite} works unchanged, with $\f_n=\Xd_1$ and $\f_{n+1}=\Xd_7$, but it is only of order 3, below the order 5 of the steps. Dormand and Prince also provide a fourth-order continuous extension $\bm q(t_n+\vartheta h)=\x_n+h\sum_ib_i(\vartheta)\Xd_i$ with polynomial weights $b_i(\vartheta)$ of degree 4 (used by SciPy's \texttt{RK45}).
 
-\begin{benchmark}[Scalar test equations]
-$\dot x=\lambda x$, $x(0)=1$, with $x(t)=e^{\lambda t}$. Prothero--Robinson: $\dot x=\lambda\big(x-\varphi(t)\big)+\dot\varphi(t)$, $x(0)=\varphi(0)$, with $x(t)=\varphi(t)$, e.g.\ $\varphi(t)=\arctan(2t)$. This one is non-autonomous and becomes stiff for large $-\lambda$: the explicit method then needs $h\lesssim C/|\lambda|$ for stability, whatever the tolerance.
+%=====================================================================
+\section{Stability and stiffness}\label{sec:stiff}
+%=====================================================================
+On $\dot x=\lambda x$ one step of an explicit method gives $x_{n+1}=R(h\lambda)x_n$ with a polynomial $R$; for Bogacki--Shampine $R(z)=1+z+\frac{z^2}2+\frac{z^3}6$. Errors are damped only if $|R(h\lambda)|\leq1$, which holds in a bounded region around the origin: on the negative real axis roughly $h|\lambda|\leq2.5$ for Bogacki--Shampine and $h|\lambda|\leq3.3$ for Dormand--Prince. If a problem has a fast decaying component (large $-\lambda$) but a smooth solution, the step size is limited by stability, not by the tolerance: the problem is \emph{stiff}. The step-size controller still works, it just takes many small steps, often with many rejections. Implicit methods are the remedy.
+\mnote{Examples below: Prothero--Robinson with $\lambda=-1000$, van der Pol with large $\mu$, the finite element bar with many elements.}
+
+%=====================================================================
+\section{Test problems}\label{sec:benchmarks}
+%=====================================================================
+These are the problems of the course notebooks. All closed-form solutions were verified symbolically or numerically. Table~\ref{tab:bench} lists the cost of a reference implementation of Algorithm~1 at $rtol=atol=10^{-6}$ (the C++ code of the course differs in details, e.g.\ the end-point rule, so its counts differ slightly).
+
+\subsection*{Problems with closed-form solutions}
+\begin{benchmark}[Dahlquist test equation]
+$\dot x=\lambda x$, $x(0)=x_0$: $x(t)=x_0e^{\lambda t}$. Explicit Euler gives exactly $x_N=(1+h\lambda)^Nx_0$.
 \end{benchmark}
 
 \begin{benchmark}[Harmonic oscillator, Example~\ref{ex:osc}]
-With $\omega=\sqrt{k/m}$: $q(t)=q_0\cos\omega t+\frac{u_0}{\omega}\sin\omega t$, $u(t)=-q_0\omega\sin\omega t+u_0\cos\omega t$. The energy $\frac12mu^2+\frac12kq^2$ is constant; the numerical one is not.
+With $\omega=\sqrt{k/m}$, $q(t)=q_0\cos\omega t+\frac{u_0}{\omega}\sin\omega t$, $u(t)=-q_0\omega\sin\omega t+u_0\cos\omega t$. The energy $\frac12mu^2+\frac12kq^2$ is constant, the numerical one is not. Used with $m=1$, $k=4$ (Euler) and $m=k=1$, $\x_0=(1,0)$ on $[0,10]$ (convergence study, benchmarks).
+\end{benchmark}
+
+\begin{benchmark}[A nonlinear scalar problem]
+$\dot x=-t\,x^2$, $x(0)=1$: $x(t)=1/(1+t^2/2)$, on $[0,5]$. Nonlinear and non-autonomous, so it tests all order conditions (Section~\ref{sec:order}).
+\end{benchmark}
+
+\begin{benchmark}[Prothero--Robinson]
+$\dot x=\lambda\big(x-\varphi(t)\big)+\varphi'(t)$, $x(0)=\varphi(0)$: $x(t)=\varphi(t)$ for every $\lambda$. With $\varphi=\sin t$ on $[0,10]$: $\lambda=-10$ is harmless, $\lambda=-1000$ is stiff (Section~\ref{sec:stiff}).
+\end{benchmark}
+
+\begin{benchmark}[Kepler problem]
+Two bodies, relative position $\bm y\in\R^2$: $\ddot{\bm y}=-\bm y/\|\bm y\|^3$, $\x=(\bm y,\dot{\bm y})$. For eccentricity $e=0.5$ and $\bm y_0=(1-e,0)$, $\dot{\bm y}_0=\big(0,\sqrt{(1+e)/(1-e)}\big)$ the orbit is an ellipse with period $2\pi$. With the eccentric anomaly $E(t)$ from Kepler's equation $E-e\sin E=t$:
+\[
+\bm y=\begin{pmatrix}\cos E-e\\\sqrt{1-e^2}\sin E\end{pmatrix},\qquad
+\dot{\bm y}=\frac{1}{1-e\cos E}\begin{pmatrix}-\sin E\\\sqrt{1-e^2}\cos E\end{pmatrix}.
+\]
+On $[0,6\pi]$ (three periods) the exact end value is $\x(6\pi)=\x_0$. Energy $\frac12\|\dot{\bm y}\|^2-1/\|\bm y\|$ and angular momentum are invariants.
+\end{benchmark}
+
+\begin{benchmark}[Arenstorf orbit]
+A light body in the rotating frame of earth and moon (restricted three-body problem), $\mu=0.012277471$, $\mu'=1-\mu$:
+\[
+\ddot y_1=y_1+2\dot y_2-\mu'\frac{y_1+\mu}{D_1}-\mu\frac{y_1-\mu'}{D_2}\,,\quad
+\ddot y_2=y_2-2\dot y_1-\mu'\frac{y_2}{D_1}-\mu\frac{y_2}{D_2}\,,
+\]
+$D_1=\big((y_1+\mu)^2+y_2^2\big)^{3/2}$, $D_2=\big((y_1-\mu')^2+y_2^2\big)^{3/2}$. With
+\[\x_0=(0.994,\ 0,\ 0,\ -2.00158510637908252240537862224)\]
+the orbit is periodic with $T=17.0652165601579625588917206249$, so $\x(T)=\x_0$. Close passes at the moon make it the classical showcase for step-size control.
 \end{benchmark}
 
 \begin{benchmark}[Time-dependent mass matrix]
-For a parameter $\eta$,
 \[
-\underbrace{\begin{pmatrix}1&\eta t\\0&1\end{pmatrix}}_{\M(t)}\begin{pmatrix}\dot x_1\\\dot x_2\end{pmatrix}
+\underbrace{\begin{pmatrix}1&\eta t\\0&1\end{pmatrix}}_{\M(t)}\xd
 =\underbrace{\begin{pmatrix}-(1+\eta)x_2+\sin t\\ 2\cos t\end{pmatrix}}_{\hh(t,\x)}\,,\qquad \x_0=\begin{pmatrix}1\\0\end{pmatrix},
 \]
-has the solution $x_1=\cos t-2\eta t\sin t$, $x_2=2\sin t$. The solution also satisfies $x_1+\eta tx_2=\cos t$, which the numerical solution only satisfies up to the integration error.
-\mnote{A problem of Gear, Hsu and Petzold, written as an ODE with mass matrix. We used $\eta=1$.}
+has the solution $x_1=\cos t-2\eta t\sin t$, $x_2=2\sin t$.
+Used with $\eta=\frac12$ on $[0,10]$, $\f$ by an LU solve per evaluation.
+\mnote{Derived from an index-2 DAE of Gear, Hsu and Petzold; the solution satisfies $x_1+\eta tx_2=\cos t$.}
 \end{benchmark}
 
-\begin{benchmark}[Linear constrained system]
-Example~\ref{ex:mech} with $\q\in\R^2$, $\M=\one$, $\hh=\bm0$ and the single constraint $g=\bm C^{\mathrm T}\q-z(t)$, $\bm C=(1,2)^{\mathrm T}$, $z(t)=\sin t$. Then $\W=\bm C$, $\zeta=-\ddot z$, and for $\q_0=\bm0$, $\uu_0=\bm C/5$:
+\begin{benchmark}[Vibrating bar, finite elements]
+A bar of length 1, fixed at both ends, with $N_e$ linear elements of length $\ell=1/N_e$; the $n=N_e-1$ free nodal displacements satisfy~\eqref{eq:mech} with $\hh=-\bm K\q$,
 \[
-\q(t)=\tfrac15\bm C\sin t\,,\qquad\uu(t)=\tfrac15\bm C\cos t\,,\qquad\lambda(t)=-\tfrac15\sin t\,.
+\M=\frac{\ell}{6}\begin{pmatrix}4&1&&\\1&4&1&\\&\ddots&\ddots&\ddots\\&&1&4\end{pmatrix},\qquad
+\bm K=\frac1\ell\begin{pmatrix}2&-1&&\\-1&2&-1&\\&\ddots&\ddots&\ddots\\&&-1&2\end{pmatrix}.
 \]
-\end{benchmark}
-
-\begin{benchmark}[Particle on a circular track]
-A particle of mass $1$ at $\q=(x,y)$ on the unit circle, $g=\frac12(x^2+y^2-1)$, is driven by a tangential force $F(t)$:
+Both are assembled from the element matrices $\frac\ell6\left(\begin{smallmatrix}2&1\\1&2\end{smallmatrix}\right)$ and $\frac1\ell\left(\begin{smallmatrix}1&-1\\-1&1\end{smallmatrix}\right)$ as sparse matrices. With the generalized eigenvalue problem $\bm K\bm\varphi_j=\omega_j^2\M\bm\varphi_j$, $\bm\Phi^{\mathrm T}\M\bm\Phi=\one$, $\bm\Omega=\operatorname{diag}(\omega_j)$:
 \[
-\hh=\frac{F(t)}{\sqrt{x^2+y^2}}\begin{pmatrix}-y\\x\end{pmatrix},\qquad \W=\begin{pmatrix}x\\y\end{pmatrix},\qquad \zeta=u^2+v^2\,,\qquad \M=\one\,.
+\q(t)=\bm\Phi\big(\cos(\bm\Omega t)\,\bm\Phi^{\mathrm T}\M\q_0+\bm\Omega^{-1}\sin(\bm\Omega t)\,\bm\Phi^{\mathrm T}\M\uu_0\big)\,.
 \]
-For a prescribed angle $\varphi(t)$ and $F=\ddot\varphi$ the solution is $x=\cos\varphi$, $y=\sin\varphi$, $u=-\dot\varphi\sin\varphi$, $v=\dot\varphi\cos\varphi$, $\lambda=-\dot\varphi^2$. We use $\varphi(t)=2\pi\sin t$ on $[0,2\pi]$, i.e.\ $\q_0=(1,0)$, $\uu_0=(0,2\pi)$. Monitor $|g|$ and $|\dot g|=|xu+yv|$.
-\mnote{A demanding test: the particle swings back and forth with speeds up to $2\pi$ and $|\lambda|$ up to $4\pi^2$.}
+Used with $N_e=40$, a plucked initial shape (triangle with peak $0.01$ at $s=0.3$), $\uu_0=\bm0$, on $[0,2]$. The lowest frequency is $\omega_1\approx\pi$, the highest $\omega_{39}\approx138$; the highest grows like $N_e$ and makes fine meshes stiff.
 \end{benchmark}
 
-\begin{benchmark}[Knife edge on an inclined plane]
-A knife edge (skate) with position $(x,y)$ and angle $\varphi$ slides on a plane inclined by $\alpha$, and can only move in its own direction: $\gamma=v\sin\varphi-u\cos\varphi=0$. This constraint is on velocities, so it is differentiated only once, $\dot\gamma=\W^{\mathrm T}\dot\uu+\zeta$, and~\eqref{eq:saddle} applies with
+\begin{benchmark}[Particle on a circular track, constrained]
+A particle of mass $1$ at $\q=(x,y)$ on the unit circle, $g=\frac12(x^2+y^2-1)$, driven by a tangential force $F(t)$. In~\eqref{eq:dae} and~\eqref{eq:saddle}:
+\[
+\M=\one\,,\qquad\hh=\frac{F(t)}{\sqrt{x^2+y^2}}\begin{pmatrix}-y\\x\end{pmatrix},\qquad \W=\begin{pmatrix}x\\y\end{pmatrix},\qquad \zeta=u^2+v^2\,.
+\]
+For a prescribed angle $\varphi(t)$ and $F=\ddot\varphi$: $x=\cos\varphi$, $y=\sin\varphi$, $u=-\dot\varphi\sin\varphi$, $v=\dot\varphi\cos\varphi$, $\lambda=-\dot\varphi^2$. Used with $\varphi=2\pi\sin t$ ($\q_0=(1,0)$, $\uu_0=(0,2\pi)$) over ten periods, $[0,20\pi]$, with and without Baumgarte stabilization ($\alpha=\beta=10$, $\dot g=xu+yv$). Monitor $g$, $\dot g$, the error of $\q$ and of $\lambda$.
+\end{benchmark}
+
+\begin{benchmark}[Knife edge on an inclined plane, velocity constraint]
+A knife edge (skate) with position $(x,y)$ and angle $\varphi$ on a plane inclined by $\alpha$ can only move in its own direction: $\gamma=v\sin\varphi-u\cos\varphi=0$. With $\q=(x,y,\varphi)$, $\uu=(u,v,\omega)$:
 \[
 \M=\operatorname{diag}(m,m,\theta)\,,\quad \hh=\begin{pmatrix}0\\mg\sin\alpha\\0\end{pmatrix},\quad \W=\begin{pmatrix}-\cos\varphi\\\sin\varphi\\0\end{pmatrix},
 \]
-$\zeta=\omega\,(u\sin\varphi+v\cos\varphi)$, $\q=(x,y,\varphi)$, $\uu=(u,v,\omega)$. For $\q_0=\bm0$, $\uu_0=(0,0,\Omega)$ and $\sigma=g\sin\alpha$:
+$\zeta=\omega\,(u\sin\varphi+v\cos\varphi)$. For $\q_0=\bm0$, $\uu_0=(0,0,\Omega)$ and $\sigma=g\sin\alpha$:
 \[
 \begin{aligned}
 x&=\tfrac{\sigma}{\Omega}\big(\tfrac t2-\tfrac{\sin2\Omega t}{4\Omega}\big), &
@@ -398,26 +480,48 @@ y&=\tfrac{\sigma}{2\Omega^2}\sin^2\Omega t, & \varphi&=\Omega t,\\
 u&=\tfrac{\sigma}{\Omega}\sin^2\Omega t, & v&=\tfrac{\sigma}{\Omega}\sin\Omega t\cos\Omega t, & \omega&=\Omega,
 \end{aligned}
 \]
-and $\lambda=-2m\sigma\sin\Omega t$. We use $m=\theta=\Omega=1$, $\alpha=35^\circ$, $g=9.81$ on $[0,2\pi]$ and monitor $|\gamma|$.
+and $\lambda=-2m\sigma\sin\Omega t$. Used with $m=\theta=\Omega=1$, $\alpha=35^\circ$, $g=9.81$ on $[0,4\pi]$. Monitor $\gamma$.
+\end{benchmark}
+
+\subsection*{Problems without closed-form solution}
+\begin{benchmark}[Van der Pol oscillator]
+$\ddot y=\mu(1-y^2)\dot y-y$, $\x_0=(2,0)$ on $[0,20]$. For $\mu=1$ the reference is a very accurate solution (e.g.\ SciPy \texttt{DOP853} with $rtol=atol=10^{-13}$). For $\mu=10,100,1000$ the problem becomes stiff: the number of steps grows roughly like $\mu$.
+\end{benchmark}
+
+\begin{benchmark}[Double pendulum, configuration-dependent mass matrix]
+Point masses $m_1,m_2$ on massless rods $\ell_1,\ell_2$, angles $\q=(\varphi_1,\varphi_2)$ from the vertical, $\uu=\dot\q$, and with $c=m_2\ell_1\ell_2\cos(\varphi_1-\varphi_2)$, $s=m_2\ell_1\ell_2\sin(\varphi_1-\varphi_2)$:
+\[
+\M(\q)=\begin{pmatrix}(m_1+m_2)\ell_1^2&c\\c&m_2\ell_2^2\end{pmatrix},\quad
+\hh(\q,\uu)=\begin{pmatrix}-s\,u_2^2-(m_1+m_2)g\ell_1\sin\varphi_1\\ s\,u_1^2-m_2g\ell_2\sin\varphi_2\end{pmatrix}.
+\]
+The motion is chaotic, but the energy $E=\frac12\uu^{\mathrm T}\M(\q)\uu-(m_1+m_2)g\ell_1\cos\varphi_1-m_2g\ell_2\cos\varphi_2$ is conserved; its drift measures the accuracy. Used with $m_i=\ell_i=1$, $g=9.81$, $\q_0=(2,2.5)$, $\uu_0=\bm0$ on $[0,20]$.
 \end{benchmark}
 
 \begin{table}[h]
-\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
-\caption{Reference results of Algorithm~1. Observed orders~\eqref{eq:eoc} with constant step size $h=0.05\to0.025$ on $[0,1]$ ($0.02\to0.01$ for the circular track) for $\bb$ and $\bh$. Adaptive runs on $[0,2\pi]$ with $rtol=atol=10^{-6}$: error at $t_1$, maximal error of the dense output (4 points per step), evaluations of $\f$, accepted/rejected steps.}
-\label{tab:checks}
-\begin{tabular}{@{}lcccccc@{}}
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\caption{Reference implementation of Algorithm~1, $rtol=atol=10^{-6}$: evaluations of $\f$ (accepted/rejected steps) and maximal error at $t_1$ ($^\dagger$: maximal energy drift; $^\ddagger$: maximal error of $\q$ over $[t_0,t_1]$).}
+\label{tab:bench}
+\begin{tabular}{@{}llrlrl@{}}
 \toprule
-problem & order $\bb$ & order $\bh$ & error & dense error & \#$\f$ & acc./rej.\\\midrule
-$\dot x=-x$ & 3.03 & 2.07 & $1.6\cdot10^{-6}$ & $1.7\cdot10^{-6}$ & 231 & 76/0\\
-Prothero--Rob., $\lambda=-5$ & 3.11 & 2.48 & $7.0\cdot10^{-6}$ & $3.4\cdot10^{-5}$ & 282 & 89/4\\
-oscillator, $m=2$, $k=3$ & 2.99 & 1.96 & $2.5\cdot10^{-5}$ & $2.5\cdot10^{-5}$ & 582 & 193/0\\
-time-dep.\ mass matrix & 3.00 & 1.99 & $1.8\cdot10^{-6}$ & $3.5\cdot10^{-6}$ & 612 & 203/0\\
-linear constrained & 3.00 & 2.01 & $6.5\cdot10^{-8}$ & $4.9\cdot10^{-7}$ & 339 & 112/0\\
-circular track & 2.98 & 2.26 & $2.4\cdot10^{-5}$ & $8.8\cdot10^{-4}$ & 2811 & 935/1\\
-knife edge & 2.96 & 1.98 & $2.4\cdot10^{-5}$ & $2.4\cdot10^{-5}$ & 927 & 308/0\\
+problem & interval & \multicolumn{2}{c}{\texttt{ode23}} & \multicolumn{2}{c}{\texttt{ode45}}\\
+ & & \#$\f$ (acc./rej.) & error & \#$\f$ (acc./rej.) & error\\\midrule
+oscillator, $m=k=1$ & $[0,10]$ & 738 (245/0) & $2.5\cdot10^{-5}$ & 231 (38/0) & $4.4\cdot10^{-6}$\\
+$\dot x=-tx^2$ & $[0,5]$ & 237 (75/3) & $1.9\cdot10^{-6}$ & 135 (20/2) & $5.5\cdot10^{-7}$\\
+Prothero--Robinson, $\lambda=-10$ & $[0,10]$ & 885 (287/7) & $6.0\cdot10^{-6}$ & 897 (144/5) & $4.3\cdot10^{-7}$\\
+Prothero--Robinson, $\lambda=-1000$ & $[0,10]$ & 17169 (4018/1704) & $1.5\cdot10^{-7}$ & 19623 (3256/14) & $9.1\cdot10^{-7}$\\
+Kepler, $e=0.5$ & $[0,6\pi]$ & 1743 (580/0) & $1.3\cdot10^{-3}$ & 675 (85/27) & $2.1\cdot10^{-4}$\\
+Arenstorf & $[0,T]$ & 2484 (821/6) & $5.0\cdot10^{-2}$ & 1005 (132/35) & $1.6\cdot10^{-2}$\\
+time-dependent $\M(t)$, $\eta=\frac12$ & $[0,10]$ & 939 (312/0) & $6.1\cdot10^{-6}$ & 165 (24/3) & $1.2\cdot10^{-6}$\\
+FE bar, $N_e=40$ & $[0,2]$ & 2790 (927/2) & $8.5\cdot10^{-4}$ & 1887 (309/5) & $1.5\cdot10^{-4}$\\
+particle on track & $[0,20\pi]$ & 28053 (9349/1) & $1.1\cdot10^{-3\,\ddagger}$ & 7497 (1164/85) & $5.9\cdot10^{-2\,\ddagger}$\\
+\quad with Baumgarte, $\alpha=\beta=10$ & $[0,20\pi]$ & 27189 (9061/1) & $3.2\cdot10^{-3\,\ddagger}$ & 14331 (2330/58) & $2.2\cdot10^{-4\,\ddagger}$\\
+knife edge & $[0,4\pi]$ & 1839 (612/0) & $4.9\cdot10^{-5}$ & 363 (60/0) & $1.7\cdot10^{-5}$\\
+van der Pol, $\mu=1$ & $[0,20]$ & 2841 (936/10) & $8.1\cdot10^{-7}$ & 1149 (142/49) & $2.1\cdot10^{-5}$\\
+double pendulum & $[0,20]$ & 12129 (3877/165) & $1.9\cdot10^{-3\,\dagger}$ & 4185 (538/159) & $2.0\cdot10^{-3\,\dagger}$\\
 \bottomrule
 \end{tabular}
 \end{table}
+\mnote{Errors are not always of the size of the tolerance: the tolerance bounds the local error per step, and the global error accumulates (Kepler, Arenstorf).}
 
 \paragraph{Further reading.} E.~Hairer, S.\,P.~N\o rsett, G.~Wanner, \emph{Solving Ordinary Differential Equations I}, Springer, 1993. P.~Bogacki, L.\,F.~Shampine, A 3(2) pair of Runge--Kutta formulas, Appl.\ Math.\ Lett.\ 2 (1989). L.\,F.~Shampine, M.\,W.~Reichelt, The MATLAB ODE Suite, SIAM J.\ Sci.\ Comput.\ 18 (1997).
 
