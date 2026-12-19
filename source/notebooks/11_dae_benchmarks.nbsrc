@@ -153,6 +153,20 @@ plt.show()
 2. Try Baumgarte gains $1$, $10$, $100$, $1000$. What happens to the drift and to the number of steps? Why does a large gain make the problem stiff?
 3. The knife edge has only a velocity constraint. Which quantity drifts there, and does the position drift too?
 4. Name two alternatives to Baumgarte stabilization from the lecture notes (Section 2.5) and say in one sentence what each does.
+5. **Bonus.** `saddle_point_solve` assembles $B$ as a *dense* matrix and converts it with `sparseView()`. That is fine for our tiny examples,
+   but for a flexible multibody system or a finite element model with constraints $M$ and $W$ are large and sparse.
+   Write a version that takes `Eigen::SparseMatrix<double>` $M$ and $W$ and builds $B$ directly from triplets (notebook 09).
+   Which blocks do you actually need, given that `SimplicialLDLT<SpMat, Eigen::Lower, ...>` reads only the lower triangle?
+
+<details><summary>Hint for question 5</summary>
+
+Loop over the nonzeros of a sparse matrix column by column:
+```c++
+for (int j = 0; j < M.outerSize(); ++j)
+    for (SpMat::InnerIterator it(M, j); it; ++it)
+        ... it.row(), it.col(), it.value() ...
+```
+</details>
 
 %% md solution
 **Answers.**
@@ -161,3 +175,15 @@ plt.show()
 2. Larger gains pull the constraint back faster, so the drift becomes smaller, up to a point. But the constraint error now obeys $\ddot e + 2\alpha\dot e + \alpha^2 e = 0$, with eigenvalues $-\alpha$; for large $\alpha$ the explicit method must take $h \lesssim 3.3/\alpha$ (stiffness, notebook 10), so the number of steps grows.
 3. The velocity constraint $\gamma = w^T u$ drifts (it is only enforced on acceleration level). There is no position constraint, so nothing else can drift, but the trajectory error accumulates through $\gamma \neq 0$.
 4. Gear's method / GGL (Gear–Gupta–Leimkuhler, *stabilized index 2*): add $\partial g/\partial q^T \mu$ to $\dot q = u$ and enforce $g = 0$ and $\dot g = 0$ simultaneously, so both constraints hold up to machine precision. Projection: after each step, project $(q, u)$ back onto the constraint manifold $g = 0$, $\dot g = 0$.
+5. Only the lower triangle: $M$ (its lower part would suffice) and $W^T$ in the bottom left block; the upper right $W$ is never read.
+```c++
+std::vector<Eigen::Triplet<double>> trip;
+for (int j = 0; j < M.outerSize(); ++j)
+    for (SpMat::InnerIterator it(M, j); it; ++it) trip.emplace_back(it.row(), it.col(), it.value());
+for (int j = 0; j < W.outerSize(); ++j)
+    for (SpMat::InnerIterator it(W, j); it; ++it) trip.emplace_back(nq + it.col(), it.row(), it.value());  // W^T
+SpMat B(nq + nl, nq + nl);
+B.setFromTriplets(trip.begin(), trip.end());
+Eigen::SimplicialLDLT<SpMat, Eigen::Lower, Eigen::NaturalOrdering<SpMat::StorageIndex>> ldlt(B);
+```
+   If the sparsity pattern does not change between evaluations, `ldlt.analyzePattern(B)` can be done once and only `ldlt.factorize(B)` in every evaluation.
