@@ -102,6 +102,31 @@ Eigen::SparseMatrix<double> A(n, n);
 A.setFromTriplets(trip.begin(), trip.end());        // duplicates are summed
 Vec y = A * x;                                      // sparse matrix-vector product: O(nnz)
 ```
+**Fixed-size matrices.** The element matrices are always $2 \times 2$, so we use `Eigen::Matrix2d` instead of `Mat` (= `Eigen::MatrixXd`):
+```c++
+Eigen::Matrix2d Me;          // size known at compile time: lives on the stack, no heap allocation
+Me << 2, 1,
+      1, 2;
+Me *= ell / 6;
+Eigen::Vector2i idx(e - 1, e);   // also fixed size: two ints
+```
+Dynamic-size objects (`MatrixXd`, `VectorXd`) allocate their memory on the heap at run time; that is right for the big matrices $M$, $K$ and the state $x$.
+For small objects of known size (element matrices, 2D/3D vectors, rotation matrices) fixed-size types (`Matrix2d`, `Matrix3d`, `Vector3d`, `Matrix<double, 6, 6>`, ...)
+are much faster, because the compiler knows the sizes and can unroll all loops.
+
+**Storage order.** A sparse matrix stores its nonzeros either column by column (*compressed sparse column*, CSC, `Eigen::ColMajor`, Eigen's default)
+or row by row (*compressed sparse row*, CSR, `Eigen::RowMajor`):
+```c++
+using SpMat    = Eigen::SparseMatrix<double, Eigen::ColMajor>;   // CSC: for M, which is factorized
+using SpMatRow = Eigen::SparseMatrix<double, Eigen::RowMajor>;   // CSR: for K, which is only multiplied, K q
+```
+* Eigen's sparse direct solvers (`SimplicialLLT/LDLT`, `SparseLU`) work on column-major matrices; a row-major matrix would be converted (copied) first.
+* For $y = K q$, CSR computes each $y_i$ as a dot product of row $i$ with $q$: the rows are independent, so Eigen runs this product in parallel when compiled with OpenMP (`-fopenmp`).
+  With CSC the product scatters column by column into $y$ and stays serial.
+
+Be honest about the gain: on one thread both orders are about equally fast (the program measures it for you); in a test with $n = 10^5$ and 4 OpenMP threads,
+CSR was about 1.6 times faster than CSC. For the factorized $M$, CSC is not a matter of speed but required.
+
 Each element $e$ (nodes $e$ and $e+1$) contributes its element matrices
 $M_e = \frac{\ell}{6}\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$ and $K_e = \frac1\ell \begin{pmatrix} 1 & -1 \\ -1 & 1 \end{pmatrix}$ at its two nodes; the fixed end nodes are skipped.
 
@@ -116,7 +141,7 @@ Sparse direct solvers factorize once (`solver.compute(A)`) and then solve cheapl
 
 `mechanical_sparse<Solver>(M, h)` in the header takes the solver class as a template parameter (default `SimplicialLDLT`).
 
-**Gap 5.** Assemble $M$ and $K$ with triplets (the loops over the elements and their nodes are prepared).
+**Gap 5.** Assemble $M$ and $K$ with triplets from `Me` and `Ke` (the loops over the elements and their nodes are prepared).
 **Gap 6.** The force $h(t, q, u) = -K q$ with the sparse $K$.
 
 The program then solves the same problem four times with `ode45`: `mechanical` (LU in every evaluation), `mechanical_constant` (Cholesky once), `mechanical_sparse` (sparse $LDL^T$ once, and sparse LU once),
