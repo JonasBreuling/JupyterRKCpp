@@ -54,19 +54,20 @@ At the end, the file creates one executable for every `apps/*.cpp` file, so new 
 ✏️ **Open [`CMakeLists.txt`](../CMakeLists.txt) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
 
 Then **configure** the project once, in the terminal, from the top folder of the repository (the first time this downloads Eigen):
-```
+
+%% terminal
 cmake -S . -B build -G Ninja
-```
+
+%% md
 `-S .` is the source folder (where `CMakeLists.txt` is), `-B build` the build folder, `-G Ninja` the build tool.
 From now on one command builds a program, and CMake re-configures by itself when `CMakeLists.txt` changes:
-```
+
+%% terminal
 cmake --build build --target eigen_tour     # compile (only what changed)
 ./build/eigen_tour                          # run
-```
-You can type these commands in the terminal (recommended) or run the cells below, which do the same with `!`.
 
-%% code
-!cmake -S . -B build -G Ninja
+%% md
+Type them in the terminal (running the cell only shows them, with a Copy button).
 
 %% md
 ## 2. Common types: `include/rk/types.hpp`
@@ -114,8 +115,9 @@ for Eigen results; write `Vec z = ...;` or `Mat B = ...;`.**
 %% md
 ✏️ **Open [`apps/eigen_tour.cpp`](../apps/eigen_tour.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
 
-%% code
-!cmake --build build --target eigen_tour && ./build/eigen_tour
+%% terminal
+cmake --build build --target eigen_tour
+./build/eigen_tour
 
 %% md
 ## 4. A generic explicit Euler method
@@ -146,8 +148,9 @@ $G = \begin{pmatrix} 1 & h \\ -h k/m & 1 \end{pmatrix}$, so $x_N = G^N x_0$. For
 %% md
 ✏️ **Open [`apps/euler_eigen.cpp`](../apps/euler_eigen.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
 
-%% code
-!cmake --build build --target euler_eigen && ./build/euler_eigen
+%% terminal
+cmake --build build --target euler_eigen
+./build/euler_eigen
 
 %% code
 import numpy as np

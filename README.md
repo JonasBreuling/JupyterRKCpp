@@ -59,6 +59,7 @@ cmake --build build --target test_06_ode23 && ./build/test_06_ode23             
 
 Each notebook states its goals, gives the theory it needs, tells the student which file to open (✏️ with gaps `TODO (gap N)`, 📄 read only),
 builds and runs the programs, and ends with automatic checks and questions.
+In 01 and 02 every command is typed in the terminal (shown in boxes with a Copy button); from 03 on, `!` cells run the same commands as a shortcut.
 Later notebooks use the headers of earlier ones; a student who is stuck can copy the corresponding file from the reference solution.
 
 ## For the lecturer

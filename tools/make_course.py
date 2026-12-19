@@ -12,7 +12,8 @@ Markers in code files and notebook cells:
         -> kept (without the marker lines) in the solution, removed in the student version
     a line whose first non-blank characters are "//S " or "#S "
         -> student-only line (marker removed); dropped in the solution
-Notebook source format: cells start with "%% md" or "%% code", optionally followed by
+Notebook source format: cells start with "%% md", "%% code" or "%% terminal" (commands for the
+terminal, shown with a Copy button; executed in the solution), optionally followed by
 "solution" or "student" (cell only in that version). {{BOOTSTRAP}} is the standard first code cell.
 """
 import pathlib
@@ -34,7 +35,7 @@ while not (root / "CMakeLists.txt").exists() and root != root.parent:
     root = root.parent
 os.chdir(root)
 sys.path.insert(0, str(root / "notebooks"))
-from helpers import load_csv, check
+from helpers import load_csv, check, terminal
 print("working in", root)'''
 
 STUDENT_LINE = re.compile(r"^(\s*)(//S|#S) ?(.*)$")
@@ -80,7 +81,13 @@ def build_notebook(path, flavor, nxt):
             continue
         text = "\n".join(c["lines"]).strip("\n").replace("{{BOOTSTRAP}}", BOOTSTRAP)
         text = transform(text, flavor)
-        nb.cells.append(nbf.v4.new_markdown_cell(text) if c["type"] == "md" else nbf.v4.new_code_cell(text))
+        if c["type"] == "md":
+            nb.cells.append(nbf.v4.new_markdown_cell(text))
+        elif c["type"] == "terminal":   # commands to type in the terminal, shown with a Copy button
+            run = ", run=True" if flavor == "solution" else ""
+            nb.cells.append(nbf.v4.new_code_cell(f'terminal(r"""\n{text}\n"""{run})'))
+        else:
+            nb.cells.append(nbf.v4.new_code_cell(text))
     if nxt and path.stem != "00_setup":
         nb.cells.append(nbf.v4.new_markdown_cell(f"---\n**Next:** [{nxt}]({nxt}.ipynb)"))
     if flavor == "solution":
