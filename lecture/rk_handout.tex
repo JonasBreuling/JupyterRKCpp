@@ -1,0 +1,424 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,left=5.6cm,right=1.8cm,top=2.2cm,bottom=2.5cm,marginparwidth=4.0cm,marginparsep=0.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,bm,mathtools}
+\usepackage{booktabs,array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries}{\thesection}{1em}{}
+
+\reversemarginpar
+\newcommand{\mnote}[1]{\marginpar{\raggedright\footnotesize\itshape #1}}
+\numberwithin{equation}{section}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{example}[definition]{Example}
+\newtheorem{remark}[definition]{Remark}
+\newtheorem{benchmark}{Benchmark}
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+
+\newcommand{\x}{\bm{x}}
+\newcommand{\xd}{\dot{\bm{x}}}
+\newcommand{\f}{\bm{f}}
+\newcommand{\hh}{\bm{h}}
+\newcommand{\M}{\bm{M}}
+\newcommand{\X}{\bm{X}}
+\newcommand{\Xd}{\dot{\bm{X}}}
+\newcommand{\A}{\bm{A}}
+\newcommand{\bb}{\bm{b}}
+\newcommand{\bh}{\hat{\bm{b}}}
+\newcommand{\cc}{\bm{c}}
+\newcommand{\q}{\bm{q}}
+\newcommand{\uu}{\bm{u}}
+\newcommand{\W}{\bm{W}}
+\newcommand{\g}{\bm{g}}
+\newcommand{\one}{\bm{1}}
+\newcommand{\err}{\bm{\mathrm{err}}}
+\newcommand{\lerr}{\bm{\mathrm{le}}}
+\newcommand{\Ocal}{\mathcal{O}}
+\newcommand{\R}{\mathbb{R}}
+\renewcommand{\leq}{\leqslant}
+\renewcommand{\geq}{\geqslant}
+
+\title{\textbf{The Art of Writing Runge--Kutta Codes}\\[2pt]\large What you need to write \texttt{ode23}: the Bogacki--Shampine 3(2) method\\ with step-size control and cubic Hermite dense output}
+\author{Handout for the morning lecture, day 1}
+\date{Draft, \today}
+
+\begin{document}
+\maketitle
+
+\noindent This handout contains the theory needed to write an adaptive explicit Runge--Kutta solver in the style of MATLAB's \texttt{ode23} or SciPy's \texttt{RK23}. It is organised along the ingredients of such a solver:
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item a right-hand side $\f(t,\x)$, possibly given through a mass matrix (Section~\ref{sec:problem});
+  \item one step of an explicit Runge--Kutta method (Section~\ref{sec:erk});
+  \item a method of known order, checked with the order conditions (Section~\ref{sec:order});
+  \item an embedded method that estimates the local error (Section~\ref{sec:embedded});
+  \item an error norm and a step-size controller, including the first step (Section~\ref{sec:control});
+  \item dense output by cubic Hermite interpolation (Section~\ref{sec:dense});
+  \item the algorithm that puts it together (Section~\ref{sec:algorithm}) and test problems with known solutions (Section~\ref{sec:benchmarks}).
+\end{enumerate}
+
+\paragraph{Notation.}
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+$\x(t)\in\R^{n_x}$, $\xd(t)=\tfrac{\mathrm d}{\mathrm dt}\x(t)$ & state and its time derivative\\
+$t_0\leq t\leq t_1$, $\x(t_0)=\x_0$ & integration interval and initial condition\\
+$\one_{n\times n}$ & identity matrix\\
+$t_n$, $h_n=t_{n+1}-t_n$, $\x_n\approx\x(t_n)$ & grid point, step size, numerical solution\\
+$\A=(a_{ij})$, $\bb$, $\cc$; $\bh$ & Butcher tableau; weights of the embedded method\\
+$T_i=t_n+c_ih_n$, $\X_i$, $\Xd_i$ & stage times, stage values, stage derivatives\\
+$p$, $\hat p$ & order of $\x_{n+1}$ and of the embedded $\hat\x_{n+1}$\\
+$\bm e_n$, $\lerr_n$, $\err$ & global error, local error, error estimate\\
+$r=\|\err\|$, $sc_i$, $atol_i$, $rtol$ & scaled error norm and tolerances\\
+$\bm q(t_n+\vartheta h_n)$, $\vartheta\in[0,1]$ & dense output polynomial\\
+\bottomrule
+\end{tabular}
+\end{center}
+\mnote{Vectors and matrices are bold. Where no confusion is possible we write $h$ instead of $h_n$.}
+
+%=====================================================================
+\section{Problem class}\label{sec:problem}
+%=====================================================================
+We solve initial value problems
+\begin{equation}\label{eq:ode}
+  \xd(t)=\f(t,\x(t))\,,\qquad \x(t_0)=\x_0\,,\qquad t_0\leq t\leq t_1\,.
+\end{equation}
+The Runge--Kutta method only ever \emph{evaluates} $\f(t,\x)$ for given $t$ and $\x$. How this evaluation is done is the business of the problem, not of the method.
+
+\paragraph{Linearly implicit systems.} Many models from mechanics and electrical engineering are of the form
+\begin{equation}\label{eq:mass}
+  \M(t,\x)\,\xd=\hh(t,\x)\,,\qquad \det\M(t,\x)\neq0\,,
+\end{equation}
+with a regular mass matrix $\M$. They are of the form~\eqref{eq:ode} with $\f(t,\x)=\M(t,\x)^{-1}\hh(t,\x)$. The inverse is never formed. One evaluation of $\f$ means:
+\begin{equation}\label{eq:linsolve}
+  \text{evaluate }\M(t,\x)\text{ and }\hh(t,\x)\,,\qquad\text{solve }\M(t,\x)\,\f=\hh(t,\x)\text{ for }\f\,.
+\end{equation}
+\mnote{In C++ with Eigen: \texttt{PartialPivLU} for general $\M$, \texttt{LLT} for symmetric positive definite $\M$, \texttt{SparseLU} for sparse $\M$. A constant $\M$ is factorised once.}
+\mnote{The step size $h$ and the right-hand side $\hh(t,\x)$ share a letter; the arguments tell them apart.}
+
+\begin{example}[Harmonic oscillator]\label{ex:osc}
+A mass $m$ on a spring with stiffness $k$, position $q$ and velocity $u$:
+\[
+\underbrace{\begin{pmatrix}1&0\\0&m\end{pmatrix}}_{\M}\begin{pmatrix}\dot q\\\dot u\end{pmatrix}=\underbrace{\begin{pmatrix}u\\-kq\end{pmatrix}}_{\hh(t,\x)}\,,\qquad
+\x=\begin{pmatrix}q\\u\end{pmatrix}.
+\]
+\end{example}
+
+\begin{example}[Constrained mechanical system]\label{ex:mech}
+Coordinates $\q$, velocities $\uu$, symmetric positive definite mass matrix $\M(t,\q)$, applied forces $\hh(t,\q,\uu)$ and constraints $\g(t,\q)=\bm0$ with $\W(t,\q)^{\mathrm T}=\partial\g/\partial\q$ lead to
+\begin{equation}\label{eq:mech}
+  \dot\q=\uu\,,\qquad \M(t,\q)\,\dot\uu=\hh(t,\q,\uu)+\W(t,\q)\,\bm\lambda\,,\qquad \bm0=\g(t,\q)\,,
+\end{equation}
+where the constraint forces $\W\bm\lambda$ are unknown. Differentiating the constraint twice gives $\ddot\g=\W^{\mathrm T}\dot\uu+\bm\zeta(t,\q,\uu)=\bm0$, where $\bm\zeta$ collects the remaining terms. Together with the equation of motion this is a linear system for the accelerations and the multipliers,
+\begin{equation}\label{eq:saddle}
+  \begin{pmatrix}\M & -\W\\ \W^{\mathrm T} & \bm0\end{pmatrix}
+  \begin{pmatrix}\dot\uu\\ \bm\lambda\end{pmatrix}
+  =\begin{pmatrix}\hh\\ -\bm\zeta\end{pmatrix}.
+\end{equation}
+\mnote{Initial values must satisfy $\g=\bm0$ and $\dot\g=\W^{\mathrm T}\uu+\partial\g/\partial t=\bm0$.}
+With $\x=(\q,\uu)$, one evaluation of $\f(t,\x)=(\uu,\dot\uu)$ is one solve of~\eqref{eq:saddle}; $\bm\lambda$ is a by-product. Since only $\ddot\g=\bm0$ is enforced, the numerical solution slowly drifts away from $\g=\bm0$ and $\dot\g=\bm0$. This drift is of the size of the integration error and worth monitoring.
+\end{example}
+
+%=====================================================================
+\section{Explicit Runge--Kutta methods}\label{sec:erk}
+%=====================================================================
+Integrating~\eqref{eq:ode} over one step gives $\x(t_{n+1})=\x(t_n)+\int_{t_n}^{t_{n+1}}\f(t,\x(t))\,\mathrm dt$. A Runge--Kutta method replaces the integral by a quadrature rule with $s$ nodes $T_i=t_n+c_ih$:
+\begin{subequations}\label{eq:rk}
+\begin{align}
+  \X_i&=\x_n+h\sum_{j=1}^{i-1}a_{ij}\Xd_j\,,\qquad \Xd_i=\f(T_i,\X_i)\,,\qquad i=1,\dots,s\,,\label{eq:rk:stage}\\
+  \x_{n+1}&=\x_n+h\sum_{i=1}^s b_i\Xd_i\,.\label{eq:rk:step}
+\end{align}
+\end{subequations}
+\mnote{$\X_i\approx\x(T_i)$ are the stage values, $\Xd_i\approx\xd(T_i)$ the stage derivatives.}
+Since the sum in~\eqref{eq:rk:stage} only runs up to $i-1$ (the matrix $\A$ is strictly lower triangular), the method is \emph{explicit}: $\X_1=\x_n$, $\Xd_1=\f(t_n,\x_n)$, then $\X_2$, $\Xd_2$, and so on, one stage after the other. Each stage costs one evaluation of $\f$, i.e.\ for~\eqref{eq:mass} one linear solve. The method is fixed by its \emph{Butcher tableau}
+\[
+\renewcommand{\arraystretch}{1.2}
+\begin{array}{c|c} \cc & \A\\\hline & \bb^{\mathrm T}\end{array}
+\qquad\text{with}\qquad c_i=\sum_{j=1}^{s} a_{ij}\,.
+\]
+\mnote{The condition $c_i=\sum_ja_{ij}$ makes the method treat $t$ like a state variable with $\dot t=1$. It is assumed from now on.}
+
+\begin{example}
+\[
+\renewcommand{\arraystretch}{1.25}
+\underbrace{\begin{array}{c|c} 0&0\\\hline \bb^{\mathrm T}&1\end{array}}_{\text{explicit Euler}}
+\qquad
+\underbrace{\begin{array}{c|cc} 0&&\\ 1&1&\\\hline \bb^{\mathrm T}&\frac12&\frac12\end{array}}_{\text{Heun}}
+\qquad
+\underbrace{\begin{array}{c|cccc}
+0 &&&&\\
+\frac12 & \frac12 &&&\\
+\frac34 & 0 & \frac34 &&\\
+1 & \frac29 & \frac13 & \frac49 &\\\hline
+ \bb^{\mathrm T} & \frac29 & \frac13 & \frac49 & 0\\
+ \bh^{\mathrm T} & \frac7{24} & \frac14 & \frac13 & \frac18
+\end{array}}_{\text{Bogacki--Shampine 3(2)}}
+\]
+The Bogacki--Shampine tableau carries a second weight vector $\bh$ for error estimation (Section~\ref{sec:embedded}).
+\end{example}
+
+%=====================================================================
+\section{Order and order conditions}\label{sec:order}
+%=====================================================================
+\begin{definition}[Global error, local error, order]
+The \emph{global error} is $\bm e_n=\x_n-\x(t_n)$. The \emph{local error} is the error of a single step started on the exact solution:
+\[
+\lerr_n=\x(t_{n+1})-\Big(\x(t_n)+h\sum_{i=1}^sb_i\Xd_i\Big)\quad\text{with }\X_1=\x(t_n)\,.
+\]
+The method has \emph{order} $p$ if $\lerr_n=\Ocal(h^{p+1})$ for every sufficiently smooth $\f$.
+\end{definition}
+\begin{theorem}
+If $\f$ is Lipschitz continuous in $\x$ and the method has order $p$, then $\max_n\|\bm e_n\|=\Ocal(h^p)$ with $h=\max_nh_n$.
+\end{theorem}
+\mnote{About $(t_1-t_0)/h$ steps, each adding an error of $\Ocal(h^{p+1})$, sum up to $\Ocal(h^p)$.}
+
+\paragraph{Where the conditions come from.} Take an autonomous problem $\xd=\f(\x)$ (time can always be added as a state). Write $\f'$, $\f''$, \dots\ for the derivatives of $\f$ at $\x_n$, e.g.\ $\f'\f$ is the Jacobian times $\f$ and $\f''(\f,\f)$ the second derivative applied to $\f$ twice. Differentiating $\xd=\f(\x)$ repeatedly gives the Taylor series of the exact solution,
+\begin{equation}\label{eq:taylor_exact}
+\x(t_n+h)=\x_n+h\f+\frac{h^2}{2}\f'\f+\frac{h^3}{6}\big(\f''(\f,\f)+\f'\f'\f\big)+\Ocal(h^4)\,.
+\end{equation}
+For the method, insert $\X_i-\x_n=hc_i\f+\Ocal(h^2)$ into $\Xd_i=\f(\X_i)=\f+\f'(\X_i-\x_n)+\tfrac12\f''(\X_i-\x_n,\X_i-\x_n)+\dots$ twice:
+\[
+\begin{aligned}
+\X_i-\x_n&=hc_i\f+h^2\Big(\sum_ja_{ij}c_j\Big)\f'\f+\Ocal(h^3)\,,\\
+\Xd_i&=\f+hc_i\f'\f+h^2\Big(\sum_ja_{ij}c_j\,\f'\f'\f+\frac{c_i^2}{2}\f''(\f,\f)\Big)+\Ocal(h^3)\,,
+\end{aligned}
+\]
+so that
+\begin{equation}\label{eq:taylor_rk}
+\begin{aligned}
+\x_{n+1}=\x_n&+h\Big(\sum_ib_i\Big)\f+h^2\Big(\sum_ib_ic_i\Big)\f'\f\\
+&+h^3\Big(\frac12\sum_ib_ic_i^2\,\f''(\f,\f)+\sum_{i,j}b_ia_{ij}c_j\,\f'\f'\f\Big)+\Ocal(h^4)\,.
+\end{aligned}
+\end{equation}
+Comparing~\eqref{eq:taylor_exact} and~\eqref{eq:taylor_rk} term by term gives the conditions for orders 1 to 3. One more order of the same computation gives the four conditions of order 4.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}clcl@{}}
+\toprule
+order & term in the Taylor series & & condition \\\midrule
+1 & $\f$ & (1) & $\sum_i b_i=1$\\\midrule
+2 & $\f'\f$ & (2) & $\sum_i b_ic_i=\frac12$\\\midrule
+3 & $\f''(\f,\f)$ & (3a) & $\sum_i b_ic_i^2=\frac13$\\
+  & $\f'\f'\f$ & (3b) & $\sum_{i,j} b_ia_{ij}c_j=\frac16$\\\midrule
+4 & $\f'''(\f,\f,\f)$ & (4a) & $\sum_i b_ic_i^3=\frac14$\\
+  & $\f''(\f'\f,\f)$ & (4b) & $\sum_{i,j} b_ic_ia_{ij}c_j=\frac18$\\
+  & $\f'\f''(\f,\f)$ & (4c) & $\sum_{i,j} b_ia_{ij}c_j^2=\frac1{12}$\\
+  & $\f'\f'\f'\f$ & (4d) & $\sum_{i,j,k} b_ia_{ij}a_{jk}c_k=\frac1{24}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+A method has order $p$ if and only if all conditions up to order $p$ hold. In matrix notation, with $\cc^2$, $\cc^3$ taken componentwise, the left-hand sides are $\bb^{\mathrm T}\one$, $\bb^{\mathrm T}\cc$, $\bb^{\mathrm T}\cc^2$, $\bb^{\mathrm T}\A\cc$, $\bb^{\mathrm T}\cc^3$, $\bb^{\mathrm T}(\cc\circ\A\cc)$, $\bb^{\mathrm T}\A\cc^2$ and $\bb^{\mathrm T}\A\A\cc$.
+\mnote{$\circ$ is the componentwise product. The number of conditions grows fast: 1, 2, 4, 8, 17, 37, \dots\ for orders 1 to 6.}
+
+\paragraph{Check of Bogacki--Shampine.} With $\cc=(0,\frac12,\frac34,1)^{\mathrm T}$ one finds
+\[
+\A\cc=\big(0,\ 0,\ \tfrac38,\ \tfrac12\big)^{\mathrm T},\qquad
+\A\cc^2=\big(0,\ 0,\ \tfrac3{16},\ \tfrac13\big)^{\mathrm T},\qquad
+\A\A\cc=\big(0,\ 0,\ 0,\ \tfrac16\big)^{\mathrm T},
+\]
+and, for both weight vectors,
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+ & (1) & (2) & (3a) & (3b) & (4a) & (4b) & (4c) & (4d) & order\\\midrule
+required & $1$ & $\frac12$ & $\frac13$ & $\frac16$ & $\frac14$ & $\frac18$ & $\frac1{12}$ & $\frac1{24}$ & \\
+$\bb=(\frac29,\frac13,\frac49,0)$ & $1$ & $\frac12$ & $\frac13$ & $\frac16$ & $\bm{\frac{11}{48}}$ & $\frac18$ & $\frac1{12}$ & $\bm{0}$ & $p=3$\\
+$\bh=(\frac7{24},\frac14,\frac13,\frac18)$ & $1$ & $\frac12$ & $\bm{\frac38}$ & $\bm{\frac3{16}}$ & $\bm{\frac{19}{64}}$ & $\bm{\frac5{32}}$ & $\bm{\frac5{48}}$ & $\bm{\frac1{48}}$ & $\hat p=2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Bold entries violate the condition. So $\x_{n+1}$ is of order exactly $p=3$ and $\hat\x_{n+1}$ of order exactly $\hat p=2$.
+\mnote{Example for (3a) with $\bb$: $\frac13\cdot\frac14+\frac49\cdot\frac9{16}=\frac1{12}+\frac14=\frac13$.}
+
+\paragraph{How to test the order in code.}
+\begin{enumerate}[nosep]
+\item \emph{Order conditions as a unit test.} Compute the eight sums from the tableau and compare them with the table above (and $c_i=\sum_ja_{ij}$). This catches typos in hand-typed coefficients.
+\item \emph{Convergence study.} Solve a problem with known solution with constant step size $h$ and measure $e(h)=\|\x_N-\x(t_1)\|\approx Ch^p$. Then
+\begin{equation}\label{eq:eoc}
+  p\approx\log_2\frac{e(h)}{e(h/2)}\,,
+\end{equation}
+i.e.\ the slope in a log--log plot. Run it once with $\bb$ (expect $3$) and once with $\bh$ (expect $2$).
+\item \emph{Use a nonlinear, non-autonomous test problem.} For $\dot x=\lambda x$ only the conditions $\bb^{\mathrm T}\one$, $\bb^{\mathrm T}\cc$, $\bb^{\mathrm T}\A\cc$, $\bb^{\mathrm T}\A\A\cc$ matter (all other terms in the table vanish). A wrong coefficient that only affects, e.g., (3a) stays invisible there.
+\end{enumerate}
+\mnote{For $\dot x=\lambda x$ the method gives $x_{n+1}=R(h\lambda)x_n$ with $R(z)=1+z+\frac{z^2}2+\frac{z^3}6+\Ocal(z^4)$ for order 3.}
+
+%=====================================================================
+\section{Embedded method and error estimate}\label{sec:embedded}
+%=====================================================================
+The same stages with the second weight vector give a second approximation
+\begin{equation}\label{eq:embedded}
+  \hat\x_{n+1}=\x_n+h\sum_{i=1}^s\hat b_i\Xd_i\qquad(\text{order }\hat p=2)\,.
+\end{equation}
+Its local error is $\hat{\bm C}_nh^{3}+\Ocal(h^4)$, while that of $\x_{n+1}$ is only $\Ocal(h^4)$. The difference
+\begin{equation}\label{eq:err}
+  \err=\x_{n+1}-\hat\x_{n+1}=h\sum_{i=1}^s(b_i-\hat b_i)\Xd_i=\hat{\bm C}_nh^3+\Ocal(h^4)
+\end{equation}
+is therefore an estimate of the local error of the lower-order solution, obtained without any additional evaluation of $\f$. Nevertheless we continue with the more accurate $\x_{n+1}$ (\emph{local extrapolation}); $\err$ is used to choose the step size.
+\mnote{With $\bb-\bh=(-\frac5{72},\frac1{12},\frac19,-\frac18)$ the estimate is one line of code.}
+
+\paragraph{First same as last (FSAL).} The last row of $\A$ equals $\bb^{\mathrm T}$ and $c_4=1$. Hence $\X_4=\x_{n+1}$ and $\Xd_4=\f(t_{n+1},\x_{n+1})$, which is exactly $\Xd_1$ of the next step. After an accepted step it is reused, so a step costs three new evaluations of $\f$ instead of four. The fourth stage is needed anyway for $\err$, since $\hat b_4\neq0$.
+
+%=====================================================================
+\section{Error norm and step-size control}\label{sec:control}
+%=====================================================================
+The error estimate is compared with the tolerances in the scaled root-mean-square norm
+\begin{equation}\label{eq:norm}
+  r=\|\err\|=\sqrt{\frac1{n_x}\sum_{i=1}^{n_x}\Big(\frac{err_i}{sc_i}\Big)^2}\,,\qquad
+  sc_i=atol_i+\max\big(|x_{n,i}|,|x_{n+1,i}|\big)\,rtol\,.
+\end{equation}
+\mnote{MATLAB's \texttt{ode23} uses a max norm instead of the root mean square.}
+The step is \emph{accepted} if $r\leq1$ and \emph{rejected} otherwise.
+
+Since $r_n\approx\hat C_nh_n^{3}$, the step size $h_{n+1}$ that would give $r_{n+1}=1$ (assuming $\hat C_{n+1}\approx\hat C_n$) is $h_{n+1}=h_n\tau_n$ with
+\begin{equation}\label{eq:tau}
+  \tau_n=\Big(\frac{1}{r_n}\Big)^{1/(\hat p+1)}=\Big(\frac{1}{r_n}\Big)^{1/3}.
+\end{equation}
+In practice a safety factor and limits are added,
+\begin{equation}\label{eq:hnew}
+  h_{n+1}=h_n\max\big(\tau_{\min},\min(fac\cdot\tau_n,\ \tau_{\max})\big)\,,\qquad fac=0.9\,,\ \tau_{\min}=0.2\,,\ \tau_{\max}=5\,.
+\end{equation}
+After a rejection the step is repeated from $t_n$ with the smaller step size, and $\tau_{\max}=1$ is used for the next accepted step. The last step is shortened to end exactly at $t_1$.
+
+\paragraph{Initial step size.} A simple heuristic (Hairer, N\o rsett, Wanner) with $sc_i=atol_i+|x_{0,i}|\,rtol$ in~\eqref{eq:norm}:
+\begin{enumerate}[nosep]
+  \item $d_0=\|\x_0\|$, $d_1=\|\f(t_0,\x_0)\|$;
+  \item $h_0=0.01\,d_0/d_1$, or $h_0=10^{-6}$ if $d_0<10^{-5}$ or $d_1<10^{-5}$;
+  \item one explicit Euler step $\x_1=\x_0+h_0\f(t_0,\x_0)$ and $d_2=\|\f(t_0+h_0,\x_1)-\f(t_0,\x_0)\|/h_0$;
+  \item $h_1=\big(0.01/\max(d_1,d_2)\big)^{1/(p+1)}$, or $h_1=\max(10^{-6},10^{-3}h_0)$ if $\max(d_1,d_2)\leq10^{-15}$;
+  \item $h=\min(100\,h_0,\,h_1)$.
+\end{enumerate}
+
+%=====================================================================
+\section{Dense output by cubic Hermite interpolation}\label{sec:dense}
+%=====================================================================
+The controller chooses the grid $t_0,t_1,\dots$; the user often wants the solution at other times, e.g.\ on an equidistant grid for plotting. Dense output provides a polynomial on each accepted step,
+\[
+\bm q(t_n+\vartheta h)=\bm q_0+\bm q_1\vartheta+\bm q_2\vartheta^2+\bm q_3\vartheta^3\approx\x(t_n+\vartheta h)\,,\qquad\vartheta\in[0,1]\,,
+\]
+\mnote{With $\frac{\mathrm d\vartheta}{\mathrm dt}=\frac1h$ the time derivative is $\dot{\bm q}=\frac1h(\bm q_1+2\bm q_2\vartheta+3\bm q_3\vartheta^2)$.}
+that matches values and slopes at both ends:
+\[
+\bm q(t_n)=\x_n\,,\quad \bm q(t_{n+1})=\x_{n+1}\,,\quad \dot{\bm q}(t_n)=\f_n\,,\quad \dot{\bm q}(t_{n+1})=\f_{n+1}\,,
+\]
+with $\f_n=\f(t_n,\x_n)=\Xd_1$ and $\f_{n+1}=\f(t_{n+1},\x_{n+1})=\Xd_4$, both available thanks to FSAL. Solving these four conditions gives
+\begin{equation}\label{eq:hermite}
+\begin{aligned}
+  \bm q_0&=\x_n\,, & \bm q_2&=3(\x_{n+1}-\x_n)-h(2\f_n+\f_{n+1})\,,\\
+  \bm q_1&=h\f_n\,, & \bm q_3&=-2(\x_{n+1}-\x_n)+h(\f_n+\f_{n+1})\,.
+\end{aligned}
+\end{equation}
+The interpolation error is $\Ocal(h^4)$ per step, consistent with the third-order method. Dense output therefore costs no evaluation of $\f$, only a few vector operations per output time.
+\mnote{Equivalent form with Hermite basis functions: $\bm q=(1-3\vartheta^2+2\vartheta^3)\x_n+(3\vartheta^2-2\vartheta^3)\x_{n+1}+h(\vartheta-2\vartheta^2+\vartheta^3)\f_n+h(-\vartheta^2+\vartheta^3)\f_{n+1}$.}
+
+%=====================================================================
+\section{The complete algorithm}\label{sec:algorithm}
+%=====================================================================
+\begin{algorithm}[h]
+\caption{Adaptive Bogacki--Shampine 3(2) method (\texttt{ode23})}
+\begin{algorithmic}[1]
+\State $t\gets t_0$, $\x\gets\x_0$, $\Xd_1\gets\f(t,\x)$, initial step size $h$, $\textit{rejected}\gets\text{false}$
+\While{$t<t_1$}
+  \State $h\gets\min(h,t_1-t)$
+  \For{$i=2,3,4$}
+    \State $\X_i\gets\x+h\sum_{j<i}a_{ij}\Xd_j$, \quad $\Xd_i\gets\f(t+c_ih,\X_i)$
+  \EndFor
+  \State $\x_{\mathrm{new}}\gets\X_4$, \quad $\err\gets h\sum_i(b_i-\hat b_i)\Xd_i$ \Comment{FSAL: $\X_4=\x_{n+1}$}
+  \State $r\gets\|\err\|$ with \eqref{eq:norm}, \quad $\tau\gets r^{-1/3}$
+  \If{$r\leq1$} \Comment{accept}
+     \State Hermite dense output on $[t,t+h]$ from $\x,\x_{\mathrm{new}},\Xd_1,\Xd_4$
+     \State $t\gets t+h$, \ $\x\gets\x_{\mathrm{new}}$, \ $\Xd_1\gets\Xd_4$
+     \State $h\gets h\max\big(\tau_{\min},\min(fac\,\tau,\ \textit{rejected}\,?\,1:\tau_{\max})\big)$, \ $\textit{rejected}\gets\text{false}$
+  \Else \Comment{reject and retry}
+     \State $h\gets h\max(\tau_{\min},fac\,\tau)$, \ $\textit{rejected}\gets\text{true}$
+  \EndIf
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+\mnote{Count the evaluations of $\f$ and the accepted and rejected steps: they are the cost in a work--precision diagram (error over number of evaluations).}
+
+%=====================================================================
+\section{Test problems with closed-form solutions}\label{sec:benchmarks}
+%=====================================================================
+All closed-form solutions below were verified symbolically, and Algorithm~1 was run on each of them (Table~\ref{tab:checks}).
+
+\begin{benchmark}[Scalar test equations]
+$\dot x=\lambda x$, $x(0)=1$, with $x(t)=e^{\lambda t}$. Prothero--Robinson: $\dot x=\lambda\big(x-\varphi(t)\big)+\dot\varphi(t)$, $x(0)=\varphi(0)$, with $x(t)=\varphi(t)$, e.g.\ $\varphi(t)=\arctan(2t)$. This one is non-autonomous and becomes stiff for large $-\lambda$: the explicit method then needs $h\lesssim C/|\lambda|$ for stability, whatever the tolerance.
+\end{benchmark}
+
+\begin{benchmark}[Harmonic oscillator, Example~\ref{ex:osc}]
+With $\omega=\sqrt{k/m}$: $q(t)=q_0\cos\omega t+\frac{u_0}{\omega}\sin\omega t$, $u(t)=-q_0\omega\sin\omega t+u_0\cos\omega t$. The energy $\frac12mu^2+\frac12kq^2$ is constant; the numerical one is not.
+\end{benchmark}
+
+\begin{benchmark}[Time-dependent mass matrix]
+For a parameter $\eta$,
+\[
+\underbrace{\begin{pmatrix}1&\eta t\\0&1\end{pmatrix}}_{\M(t)}\begin{pmatrix}\dot x_1\\\dot x_2\end{pmatrix}
+=\underbrace{\begin{pmatrix}-(1+\eta)x_2+\sin t\\ 2\cos t\end{pmatrix}}_{\hh(t,\x)}\,,\qquad \x_0=\begin{pmatrix}1\\0\end{pmatrix},
+\]
+has the solution $x_1=\cos t-2\eta t\sin t$, $x_2=2\sin t$. The solution also satisfies $x_1+\eta tx_2=\cos t$, which the numerical solution only satisfies up to the integration error.
+\mnote{A problem of Gear, Hsu and Petzold, written as an ODE with mass matrix. We used $\eta=1$.}
+\end{benchmark}
+
+\begin{benchmark}[Linear constrained system]
+Example~\ref{ex:mech} with $\q\in\R^2$, $\M=\one$, $\hh=\bm0$ and the single constraint $g=\bm C^{\mathrm T}\q-z(t)$, $\bm C=(1,2)^{\mathrm T}$, $z(t)=\sin t$. Then $\W=\bm C$, $\zeta=-\ddot z$, and for $\q_0=\bm0$, $\uu_0=\bm C/5$:
+\[
+\q(t)=\tfrac15\bm C\sin t\,,\qquad\uu(t)=\tfrac15\bm C\cos t\,,\qquad\lambda(t)=-\tfrac15\sin t\,.
+\]
+\end{benchmark}
+
+\begin{benchmark}[Particle on a circular track]
+A particle of mass $1$ at $\q=(x,y)$ on the unit circle, $g=\frac12(x^2+y^2-1)$, is driven by a tangential force $F(t)$:
+\[
+\hh=\frac{F(t)}{\sqrt{x^2+y^2}}\begin{pmatrix}-y\\x\end{pmatrix},\qquad \W=\begin{pmatrix}x\\y\end{pmatrix},\qquad \zeta=u^2+v^2\,,\qquad \M=\one\,.
+\]
+For a prescribed angle $\varphi(t)$ and $F=\ddot\varphi$ the solution is $x=\cos\varphi$, $y=\sin\varphi$, $u=-\dot\varphi\sin\varphi$, $v=\dot\varphi\cos\varphi$, $\lambda=-\dot\varphi^2$. We use $\varphi(t)=2\pi\sin t$ on $[0,2\pi]$, i.e.\ $\q_0=(1,0)$, $\uu_0=(0,2\pi)$. Monitor $|g|$ and $|\dot g|=|xu+yv|$.
+\mnote{A demanding test: the particle swings back and forth with speeds up to $2\pi$ and $|\lambda|$ up to $4\pi^2$.}
+\end{benchmark}
+
+\begin{benchmark}[Knife edge on an inclined plane]
+A knife edge (skate) with position $(x,y)$ and angle $\varphi$ slides on a plane inclined by $\alpha$, and can only move in its own direction: $\gamma=v\sin\varphi-u\cos\varphi=0$. This constraint is on velocities, so it is differentiated only once, $\dot\gamma=\W^{\mathrm T}\dot\uu+\zeta$, and~\eqref{eq:saddle} applies with
+\[
+\M=\operatorname{diag}(m,m,\theta)\,,\quad \hh=\begin{pmatrix}0\\mg\sin\alpha\\0\end{pmatrix},\quad \W=\begin{pmatrix}-\cos\varphi\\\sin\varphi\\0\end{pmatrix},
+\]
+$\zeta=\omega\,(u\sin\varphi+v\cos\varphi)$, $\q=(x,y,\varphi)$, $\uu=(u,v,\omega)$. For $\q_0=\bm0$, $\uu_0=(0,0,\Omega)$ and $\sigma=g\sin\alpha$:
+\[
+\begin{aligned}
+x&=\tfrac{\sigma}{\Omega}\big(\tfrac t2-\tfrac{\sin2\Omega t}{4\Omega}\big), &
+y&=\tfrac{\sigma}{2\Omega^2}\sin^2\Omega t, & \varphi&=\Omega t,\\
+u&=\tfrac{\sigma}{\Omega}\sin^2\Omega t, & v&=\tfrac{\sigma}{\Omega}\sin\Omega t\cos\Omega t, & \omega&=\Omega,
+\end{aligned}
+\]
+and $\lambda=-2m\sigma\sin\Omega t$. We use $m=\theta=\Omega=1$, $\alpha=35^\circ$, $g=9.81$ on $[0,2\pi]$ and monitor $|\gamma|$.
+\end{benchmark}
+
+\begin{table}[h]
+\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
+\caption{Reference results of Algorithm~1. Observed orders~\eqref{eq:eoc} with constant step size $h=0.05\to0.025$ on $[0,1]$ ($0.02\to0.01$ for the circular track) for $\bb$ and $\bh$. Adaptive runs on $[0,2\pi]$ with $rtol=atol=10^{-6}$: error at $t_1$, maximal error of the dense output (4 points per step), evaluations of $\f$, accepted/rejected steps.}
+\label{tab:checks}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+problem & order $\bb$ & order $\bh$ & error & dense error & \#$\f$ & acc./rej.\\\midrule
+$\dot x=-x$ & 3.03 & 2.07 & $1.6\cdot10^{-6}$ & $1.7\cdot10^{-6}$ & 231 & 76/0\\
+Prothero--Rob., $\lambda=-5$ & 3.11 & 2.48 & $7.0\cdot10^{-6}$ & $3.4\cdot10^{-5}$ & 282 & 89/4\\
+oscillator, $m=2$, $k=3$ & 2.99 & 1.96 & $2.5\cdot10^{-5}$ & $2.5\cdot10^{-5}$ & 582 & 193/0\\
+time-dep.\ mass matrix & 3.00 & 1.99 & $1.8\cdot10^{-6}$ & $3.5\cdot10^{-6}$ & 612 & 203/0\\
+linear constrained & 3.00 & 2.01 & $6.5\cdot10^{-8}$ & $4.9\cdot10^{-7}$ & 339 & 112/0\\
+circular track & 2.98 & 2.26 & $2.4\cdot10^{-5}$ & $8.8\cdot10^{-4}$ & 2811 & 935/1\\
+knife edge & 2.96 & 1.98 & $2.4\cdot10^{-5}$ & $2.4\cdot10^{-5}$ & 927 & 308/0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Further reading.} E.~Hairer, S.\,P.~N\o rsett, G.~Wanner, \emph{Solving Ordinary Differential Equations I}, Springer, 1993. P.~Bogacki, L.\,F.~Shampine, A 3(2) pair of Runge--Kutta formulas, Appl.\ Math.\ Lett.\ 2 (1989). L.\,F.~Shampine, M.\,W.~Reichelt, The MATLAB ODE Suite, SIAM J.\ Sci.\ Comput.\ 18 (1997).
+
+\end{document}
