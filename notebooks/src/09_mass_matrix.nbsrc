@@ -56,7 +56,7 @@ inline Rhs linearly_implicit(MassMatrix M, Rhs h) {
         return M(t, x).partialPivLu().solve(h(t, x));
         // END SOLUTION
         //S // TODO (gap 1)
-        //S return f(t, x);
+        //S return h(t, x);  // wrong on purpose: replace this line
     };
 }
 
@@ -69,7 +69,7 @@ inline Rhs linearly_implicit_constant(const Mat& M, Rhs h) {
         return llt->solve(h(t, x));
         // END SOLUTION
         //S // TODO (gap 2)
-        //S return f(t, x);
+        //S return h(t, x);  // wrong on purpose: replace this line
     };
 }
 
@@ -124,7 +124,7 @@ int main() {
     // END SOLUTION
     //S // TODO (gap 3): M(t) and h(t, x)
     //S MassMatrix M = [eta](double, const Vec&) -> Mat { return Mat::Identity(2, 2); };
-    //S Rhs h = [eta](double, const Vec& x) -> Vec { return Vec::Zero(2); };
+    //S Rhs h = [eta](double, const Vec&) -> Vec { return Vec::Zero(2); };
     Vec x0(2);
     x0 << 1.0, 0.0;
     const double t1 = 10.0;
