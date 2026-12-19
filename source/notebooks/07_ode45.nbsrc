@@ -34,7 +34,7 @@ $$
 
 **Gap 1.** Set `b` (use the FSAL property instead of typing the numbers again) and `b_hat`.
 
-<details><summary>▶ Hint</summary>
+<details><summary>Hint</summary>
 
 `t.A.row(6)` is a row vector; `.transpose()` makes it a column vector. Use `t.b_hat = Vec(7); t.b_hat << ...;` for $\hat b$.
 </details>
@@ -68,7 +68,7 @@ and verify order 5 numerically in notebook 10.
 
 **Gap 3.** Complete the function that returns the residuals (left minus right side) of the 8 conditions.
 
-<details><summary>▶ Hint</summary>
+<details><summary>Hint</summary>
 
 `c.array().square().matrix()` is $c^2$ as a vector, `c.cwiseProduct(A * c)` is $c \cdot Ac$, and `b.dot(v)` is $b^T v$.
 </details>

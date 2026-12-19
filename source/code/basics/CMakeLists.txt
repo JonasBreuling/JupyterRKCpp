@@ -9,6 +9,15 @@ endif()
 
 # BEGIN SOLUTION
 add_executable(hello hello.cpp)
-add_executable(euler_vector euler_vector.cpp)
+add_executable(euler_vector euler_vector.cpp energy.cpp)
+target_include_directories(euler_vector PRIVATE include)   # same as -I basics/include
 # END SOLUTION
-#S # TODO (gap 5): add the two programs hello (from hello.cpp) and euler_vector (from euler_vector.cpp)
+#S # TODO (gap 5): add the program hello (from hello.cpp) and the program euler_vector
+#S #                (from euler_vector.cpp and energy.cpp, with the include folder include/)
+
+# Friendly message while gap 5 is still open
+foreach(prog hello euler_vector)
+  if(NOT TARGET ${prog})
+    message(WARNING "gap 5 is still open: the program '${prog}' is not defined yet (add_executable)")
+  endif()
+endforeach()

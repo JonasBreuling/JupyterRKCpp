@@ -44,7 +44,7 @@ Details worth knowing:
 **Gap 3.** Accept: update `t`, `x` and `f0` (FSAL or a new evaluation, counted in `n_eval`). Set `t = t1` exactly in the last step.
 **Gap 4.** The new step size after an accepted and after a rejected step.
 
-<details><summary>▶ Hint for gap 2</summary>
+<details><summary>Hint for gap 2</summary>
 
 ```cpp
 const Mat K = stage_derivatives(f, tab, t, x, h, &f0);   // &f0: pointer to f0
@@ -54,7 +54,7 @@ const double r = error_norm(error_estimate(tab, K, h), x, x_new, opt.atol, opt.r
 ```
 </details>
 
-<details><summary>▶ Hint for gap 4</summary>
+<details><summary>Hint for gap 4</summary>
 
 After an accepted step: `double tau = step_size_factor(r, q, opt.fac, opt.tau_min, opt.tau_max); if (last_rejected) tau = std::min(tau, 1.0); h *= tau;`
 After a rejected step: the same with `tau_max = 1`.

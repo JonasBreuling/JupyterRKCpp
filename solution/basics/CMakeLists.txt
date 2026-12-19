@@ -8,4 +8,12 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_executable(hello hello.cpp)
-add_executable(euler_vector euler_vector.cpp)
+add_executable(euler_vector euler_vector.cpp energy.cpp)
+target_include_directories(euler_vector PRIVATE include)   # same as -I basics/include
+
+# Friendly message while gap 5 is still open
+foreach(prog hello euler_vector)
+  if(NOT TARGET ${prog})
+    message(WARNING "gap 5 is still open: the program '${prog}' is not defined yet (add_executable)")
+  endif()
+endforeach()

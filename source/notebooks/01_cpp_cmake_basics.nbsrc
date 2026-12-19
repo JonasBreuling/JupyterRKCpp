@@ -9,6 +9,7 @@
 * understand compiling and linking,
 * use variables, functions, `for` loops and `std::vector<double>`,
 * implement the explicit Euler method for the harmonic oscillator and write a CSV file for plotting,
+* split a program into header and source files and understand compiler vs linker errors,
 * see why we want a build system, and describe the same build with a minimal `CMakeLists.txt`.
 
 Everything in this notebook lives in the folder [`basics/`](../basics). Run all commands **in the terminal, from the top folder of the repository**.
@@ -19,8 +20,22 @@ Everything in this notebook lives in the folder [`basics/`](../basics). Run all 
 %% md
 ## 1. Hello, world
 
-A C++ program starts in the function `main`. `#include <iostream>` makes the standard output stream `std::cout` available;
-`<<` sends text to it and `'\n'` ends the line. `main` returns `0` to tell the operating system that everything went fine.
+Here is a complete C++ program that prints one line:
+
+```cpp
+#include <iostream>    // makes std::cout (the screen output) available
+
+int main() {           // every program starts in the function main
+    std::cout << "My first program" << '\n';   // print the text, then a line break
+    return 0;          // 0 tells the operating system: everything went fine
+}
+```
+
+* `std::cout` is the screen ("character output"); `<<` sends whatever stands on its right to it. You can chain several pieces:
+  `std::cout << "h = " << 0.1 << '\n';` prints `h = 0.1`.
+* `'\n'` is the line break. You will also see `std::endl`, which does the same and additionally flushes the output immediately (slower, rarely needed).
+* Every statement ends with `;`. Text in double quotes `"..."` is a string, `'\n'` in single quotes is a single character.
+* `//` starts a comment up to the end of the line.
 
 **Gap 1.** Print the line `Hello, Runge-Kutta!` (exactly this text).
 
@@ -80,13 +95,22 @@ $$
 | `std::ofstream out("file.csv"); out << a << ',' << b << '\n';` | write text to a file (`#include <fstream>`) |
 | `int main(int argc, char** argv)` | `argv[1]` is the first command line argument (a string); `std::atoi` turns it into an `int` |
 
+The program consists of three files, as real projects do:
+
+| File | Content |
+|---|---|
+| [`basics/include/energy.hpp`](../basics/include/energy.hpp) | **header**: the *declaration* `double energy(double q, double u, double m, double k);` (given) |
+| [`basics/energy.cpp`](../basics/energy.cpp) | the *definition* (the code) of `energy` |
+| [`basics/euler_vector.cpp`](../basics/euler_vector.cpp) | `main` with the Euler loop; `#include "energy.hpp"` tells the compiler that `energy` exists |
+
+✏️ **Open [`basics/energy.cpp`](../basics/energy.cpp)** and fill in **gap 2:** the function `energy`.
+
 ✏️ **Open [`basics/euler_vector.cpp`](../basics/euler_vector.cpp)** and fill in
 
-* **gap 2:** the function `energy`,
 * **gap 3:** the Euler step inside the loop (use only values with index `n` on the right-hand side),
 * **gap 4:** one CSV line per time step with the columns `t,q,u,E`.
 
-<details><summary>▶ Hint for gap 3</summary>
+<details><summary>Hint for gap 3</summary>
 
 ```cpp
 t[n + 1] = t0 + (n + 1) * h;
@@ -96,16 +120,25 @@ u[n + 1] = ...;
 Why would `q += h * u; u -= h * k / m * q;` (with plain variables instead of vectors) be a classic bug? Think about which `q` the second line sees.
 </details>
 
-Compile with the options we want for real code, then run with 200 steps:
+Now compile. Each `.cpp` file is compiled on its own, then both are linked. We use the options we want for real code:
 ```
-g++ -std=c++17 -O2 -Wall -Wextra basics/euler_vector.cpp -o basics/euler_vector
+g++ -std=c++17 -O2 -Wall -Wextra -I basics/include -c basics/energy.cpp -o basics/energy.o
+g++ -std=c++17 -O2 -Wall -Wextra -I basics/include -c basics/euler_vector.cpp -o basics/euler_vector.o
+g++ basics/euler_vector.o basics/energy.o -o basics/euler_vector
 ./basics/euler_vector 200
 ```
-`-std=c++17` selects the language version, `-O2` optimizes, `-Wall -Wextra` switch on warnings (take them seriously!).
-The program writes `euler_vector.csv` into the folder you are in.
+* `-std=c++17` selects the language version, `-O2` optimizes, `-Wall -Wextra` switch on warnings (take them seriously!).
+* `-I basics/include` adds a folder in which `#include "..."` looks for headers.
+* The program writes `euler_vector.csv` into the folder you are in.
+
+Make two mistakes on purpose and read the messages:
+
+1. Leave out `-I basics/include` in the second line: the **compiler** fails (`energy.hpp: No such file or directory`).
+2. Leave out `basics/energy.o` in the third line: compiling worked, but the **linker** fails (`undefined reference to energy(...)`):
+   the declaration promised a function `energy`, but no object file contains its code.
 
 %% code
-!g++ -std=c++17 -O2 -Wall -Wextra basics/euler_vector.cpp -o basics/euler_vector && ./basics/euler_vector 200
+!g++ -std=c++17 -O2 -Wall -Wextra -I basics/include -c basics/energy.cpp -o basics/energy.o && g++ -std=c++17 -O2 -Wall -Wextra -I basics/include -c basics/euler_vector.cpp -o basics/euler_vector.o && g++ basics/euler_vector.o basics/energy.o -o basics/euler_vector && ./basics/euler_vector 200
 
 %% code
 import numpy as np
@@ -130,8 +163,16 @@ plt.show()
 %% md
 ## 3. Why a build system? CMake
 
-Already now the `g++` command is long, and it will get worse: many source files, include folders (`-I`), external libraries such as Eigen,
-debug and release options, and only changed files should be recompiled. Typing this by hand is error-prone and different on every machine.
+Even for three small files we typed three long commands, and we had to remember
+
+* which files belong to which program and in which folders the headers are (`-I`),
+* the right options (and different ones for debugging: `-O0 -g`),
+* **what to recompile after a change.** Change the header `energy.hpp` (for example, add a parameter): both `.cpp` files include it,
+  so both must be recompiled. Forget one, and you link an old object file against a new header; in the worst case
+  the program compiles and links and then silently computes nonsense. In a project with 30 files and headers that include other headers,
+  nobody can track this by hand.
+
+And it gets worse: next we use the library Eigen (download, include folder), and the course project has about 20 programs.
 
 **CMake** describes the project once, in a file `CMakeLists.txt`, independent of compiler and operating system.
 CMake then *generates* the build commands for a build tool (here Ninja) and runs them:
@@ -146,13 +187,23 @@ cmake --build basics/build                  # build: compile and link everything
 The basic command is `add_executable(<name of the program> <source files>)`.
 
 ✏️ **Open [`basics/CMakeLists.txt`](../basics/CMakeLists.txt)** and fill in **gap 5**: the programs `hello` and `euler_vector`.
-Then run the four commands above.
+<details><summary>Hint for gap 5</summary>
+
+```cmake
+add_executable(hello hello.cpp)
+add_executable(euler_vector ... ...)                    # all source files of the program
+target_include_directories(euler_vector PRIVATE ...)    # the folder with energy.hpp, relative to basics/
+```
+</details>
+
+Then run the four commands above. If CMake warns `gap 5 is still open` and then `ninja: no work to do` and
+`./basics/build/hello: No such file or directory` follow, CMake has no program to build yet: fill in gap 5 and run the commands again.
 
 %% code
 !cmake -S basics -B basics/build -G Ninja && cmake --build basics/build && ./basics/build/hello && ./basics/build/euler_vector 200
 
 %% md
-Run `cmake --build basics/build` a second time: nothing happens, because nothing changed. Change `hello.cpp`, build again: only `hello` is recompiled.
+Run `cmake --build basics/build` a second time: nothing happens, because nothing changed. Change `hello.cpp`, build again: only `hello` is recompiled. Now change `include/energy.hpp` (add a space and save) and build: Ninja knows that both `.cpp` files of `euler_vector` include it and recompiles exactly these.
 Look at the exact compiler commands CMake uses with `cmake --build basics/build --verbose`.
 
 ## 4. Questions

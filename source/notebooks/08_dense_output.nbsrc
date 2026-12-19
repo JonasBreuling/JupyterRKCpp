@@ -47,7 +47,7 @@ The cubic Hermite interpolant of `ode23` can be written in the same form ($P$ is
 **Gap 2 (optional, for `ode45`).** In `continuous_extension`: the vector $(\vartheta, \vartheta^2, \dots, \vartheta^{deg})$ and $b(\vartheta) = P (\vartheta, \dots)^T$.
 **Gap 3.** In `dense_output`: the step size $h_n$ and $\vartheta$ for the found step $n$.
 
-<details><summary>▶ Hint for gap 2</summary>
+<details><summary>Hint for gap 2</summary>
 
 ```cpp
 double th = theta;

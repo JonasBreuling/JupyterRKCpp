@@ -7,4 +7,12 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)       # optimized, like -O2/-O3
 endif()
 
-# TODO (gap 5): add the two programs hello (from hello.cpp) and euler_vector (from euler_vector.cpp)
+# TODO (gap 5): add the program hello (from hello.cpp) and the program euler_vector
+#                (from euler_vector.cpp and energy.cpp, with the include folder include/)
+
+# Friendly message while gap 5 is still open
+foreach(prog hello euler_vector)
+  if(NOT TARGET ${prog})
+    message(WARNING "gap 5 is still open: the program '${prog}' is not defined yet (add_executable)")
+  endif()
+endforeach()

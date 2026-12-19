@@ -45,7 +45,7 @@ At the end, the file creates one executable for every `apps/*.cpp` file, so new 
 **Gap 1.** Make Eigen available after it is declared.
 **Gap 2.** Let the library `rk` pass Eigen on to its users.
 
-<details><summary>▶ Hint</summary>
+<details><summary>Hint</summary>
 
 `FetchContent_MakeAvailable(eigen)` and `target_link_libraries(rk INTERFACE Eigen3::Eigen)`.
 </details>

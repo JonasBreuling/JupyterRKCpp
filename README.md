@@ -35,7 +35,7 @@ dry-run/                # platform test (see below)
 Everything is done with ordinary commands that also work in any terminal:
 
 ```
-g++ -std=c++17 -O2 -Wall -Wextra basics/euler_vector.cpp -o basics/euler_vector   # 01: by hand
+g++ -std=c++17 -O2 -Wall -Wextra basics/hello.cpp -o basics/hello                 # 01: by hand
 cmake -S . -B build -G Ninja                                                       # 02: configure once
 cmake --build build --target test_06_ode23 && ./build/test_06_ode23                # build and run one program
 ```

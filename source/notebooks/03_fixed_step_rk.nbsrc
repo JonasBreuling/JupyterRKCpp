@@ -52,7 +52,7 @@ The struct already has members we only need later: `b_hat` and `p_hat` for the e
 
 **Gap 1.** Fill in the tableau of classic RK4 (`A`, `b`, `c`). Euler and Heun are given as examples.
 
-<details><summary>▶ Hint</summary>
+<details><summary>Hint</summary>
 
 `Mat::Zero(4, 4)` starts with all zeros; then set the three nonzero entries `t.A(1, 0)`, `t.A(2, 1)`, `t.A(3, 2)`. Indices start at 0, so $a_{21}$ is `A(1, 0)`.
 Write fractions as `1.0 / 6`, not `1 / 6` (integer division gives 0!).
@@ -75,7 +75,7 @@ evaluating $f(t_n, x_n)$ again (we need this in notebook 06; for now it is alway
 **Gap 4.** The step $x_{n+1} = x_n + h K b$.
 **Gap 5.** In `integrate_fixed`, count the evaluations of $f$: `n_eval` is the cost measure we use for all comparisons.
 
-<details><summary>▶ Hint for gaps 2 and 3</summary>
+<details><summary>Hint for gaps 2 and 3</summary>
 
 ```cpp
 Vec X = x;

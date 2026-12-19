@@ -32,7 +32,12 @@ exactly as in a real project. Notebook cells starting with `!` run the same comm
 Most programs end with `CHECK PASSED` or `CHECK FAILED`, so you know at once whether a gap is filled correctly.
 Python cells then plot the CSV files that your programs write.
 
-Hints are hidden behind **▶ Hint** lines: click to unfold them, but try without first.
+Hints are folded away like the one below: click on **Hint** to unfold it, but try without first.
+
+<details><summary>Hint (example)</summary>
+
+This is the text of a hint. Click on **Hint (example)** again to fold it.
+</details>
 
 ## The terminal
 

@@ -42,7 +42,7 @@ the constraint error now obeys a damped oscillator and decays. $\alpha = \beta$ 
 
 **Gap 1.** Assemble and solve the saddle-point system in `saddle_point_solve`.
 
-<details><summary>▶ Hint</summary>
+<details><summary>Hint</summary>
 
 `B.topLeftCorner(nq, nq) = M; B.topRightCorner(nq, nl) = -W; B.bottomLeftCorner(nl, nq) = W.transpose();`
 and the right-hand side `r << h, -zeta;`. Then `B.partialPivLu().solve(r)`.
