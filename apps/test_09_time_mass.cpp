@@ -9,7 +9,7 @@ using namespace rk::check;
 
 int main() {
     const double eta = 0.5;
-    // TODO (gap 3): M(t) and h(t, x)
+    // TODO (gap 4): M(t) and h(t, x)
     MassMatrix M = [eta](double, const Vec&) -> Mat { return Mat::Identity(2, 2); };
     Rhs h = [eta](double, const Vec&) -> Vec { return Vec::Zero(2); };
     Vec x0(2);

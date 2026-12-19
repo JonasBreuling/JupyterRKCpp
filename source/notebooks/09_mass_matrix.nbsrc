@@ -16,11 +16,8 @@
 %% md
 ## 1. One linear solve per evaluation
 
-Mechanical systems come as $M(t, q)\,\dot u = h(t, q, u)$ with $\dot q = u$. With $x = (q, u)$ this is
-$$
-M(t, x)\, \dot x = h(t, x), \qquad M(t, x) = \begin{pmatrix} \mathbf 1 & 0 \\ 0 & M(t, q) \end{pmatrix}, \quad h(t, x) = \begin{pmatrix} u \\ h(t, q, u) \end{pmatrix}.
-$$
-If $M$ is regular, the Runge-Kutta method is still written for $\dot x = f(t, x)$, now with $f(t, x) := M(t, x)^{-1} h(t, x)$:
+A linearly implicit system is $M(t, x)\, \dot x = h(t, x)$ with a regular matrix $M$.
+The Runge-Kutta method is still written for $\dot x = f(t, x)$, now with $f(t, x) := M(t, x)^{-1} h(t, x)$:
 one evaluation $\dot X_i = f(T_i, X_i)$ means solving the linear system $M(T_i, X_i)\, \dot X_i = h(T_i, X_i)$.
 (The right-hand side $h(t, x)$ and the step size $h$ share the letter; the arguments tell them apart.) **Never form $M^{-1}$**: solve the system with a factorization.
 
@@ -30,12 +27,26 @@ one evaluation $\dot X_i = f(T_i, X_i)$ means solving the linear system $M(T_i, 
 | constant symmetric positive definite $M$ | `Eigen::LLT<Mat> llt(M);` once, then `llt.solve(rhs)` | solve $O(n^2)$ |
 | constant sparse SPD $M$ | `Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>>` once | solve $O(\text{nnz})$ |
 
-The wrappers below turn $(M, h)$ into an ordinary `Rhs` $f$, so `ode23`/`ode45` need no change at all.
-A lambda can keep the factorization alive by capturing a `std::shared_ptr` to it: the factorization is computed once, when the wrapper is created,
+### Mechanical systems
+
+Mechanical systems come as $\dot q = u$, $M(t, q)\,\dot u = h(t, q, u)$ with $n_q$ generalized coordinates $q$ and velocities $u$.
+With $x = (q, u)$ one could write this as one linearly implicit system with the block matrix $\operatorname{diag}(\mathbf 1, M(t, q))$,
+but that would factorize a matrix twice as large for nothing. Only the second half needs a linear solve:
+```c++
+const Eigen::Index nq = x.size() / 2;
+const Vec q = x.head(nq), u = x.tail(nq);
+Vec xdot(2 * nq);
+xdot.head(nq) = u;                                         // qdot = u: no solve
+xdot.tail(nq) = M(t, q).partialPivLu().solve(h(t, q, u));  // M(t, q) udot = h(t, q, u)
+```
+
+The wrappers in the header turn $(M, h)$ into an ordinary `Rhs` $f$, so `ode23`/`ode45` need no change at all.
+A lambda can keep a factorization alive by capturing a `std::shared_ptr` to it: the factorization is computed once, when the wrapper is created,
 and shared by all copies of the lambda.
 
 **Gap 1.** `linearly_implicit`: solve $M(t, x)\,f = h(t, x)$ for $f$ with a partially pivoted LU decomposition.
-**Gap 2.** `linearly_implicit_constant`: use the Cholesky factorization `llt` that was computed once.
+**Gap 2.** `mechanical`: $\dot q = u$ and the LU solve of $M(t, q)\,\dot u = h(t, q, u)$, as above.
+**Gap 3.** `mechanical_constant`: the same with the Cholesky factorization `llt` that was computed once.
 
 %% md
 ✏️ **Open [`include/rk/linearly_implicit.hpp`](../include/rk/linearly_implicit.hpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
@@ -52,7 +63,7 @@ x_1(t) = \cos t - 2 \eta t \sin t, \quad x_2(t) = 2 \sin t .
 $$
 $M(t)$ is regular for all $t$ but not symmetric, so the LU wrapper is the right one.
 
-**Gap 3.** $M(t)$ and $h(t, x)$.
+**Gap 4.** $M(t)$ and $h(t, x)$.
 
 %% md
 ✏️ **Open [`apps/test_09_time_mass.cpp`](../apps/test_09_time_mass.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
@@ -76,10 +87,39 @@ q(t) = \Phi \bigl( \cos(\Omega t)\, \Phi^T M q_0 + \Omega^{-1} \sin(\Omega t)\, 
 $$
 Eigen computes $\Phi$ and $\omega_j^2$ with `Eigen::GeneralizedSelfAdjointEigenSolver`.
 
-**Gap 4.** Assemble $M$ and $K$ (the loops over the nodes are prepared).
-**Gap 5.** The block mass matrix $\operatorname{diag}(\mathbf 1, M)$ of the first-order system and its right-hand side $h(t, x) = (u, -Kq)$.
+As a mechanical system: $\dot q = u$, $M \dot u = h(t, q, u) = -K q$.
 
-The program then solves the same problem three times with `ode45`: LU in every evaluation, Cholesky once, sparse $LDL^T$ once,
+### Sparse matrices in Eigen
+
+$M$ and $K$ have only $3n - 2$ nonzero entries out of $n^2$. Finite element matrices are always like this, so in practice they are stored
+**sparse** (`Eigen::SparseMatrix<double>`, `#include <Eigen/Sparse>`): only the nonzeros, column by column.
+You never write into a sparse matrix entry by entry. Instead you collect **triplets** (row, column, value) in a `std::vector`
+and build the matrix once; entries with the same row and column are **added**, which is exactly finite element assembly:
+```c++
+std::vector<Eigen::Triplet<double>> trip;
+trip.emplace_back(i, j, value);                     // for every element and every pair of its nodes
+Eigen::SparseMatrix<double> A(n, n);
+A.setFromTriplets(trip.begin(), trip.end());        // duplicates are summed
+Vec y = A * x;                                      // sparse matrix-vector product: O(nnz)
+```
+Each element $e$ (nodes $e$ and $e+1$) contributes its element matrices
+$M_e = \frac{\ell}{6}\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$ and $K_e = \frac1\ell \begin{pmatrix} 1 & -1 \\ -1 & 1 \end{pmatrix}$ at its two nodes; the fixed end nodes are skipped.
+
+Sparse direct solvers factorize once (`solver.compute(A)`) and then solve cheaply (`solver.solve(b)`):
+
+| Eigen class | for | remark |
+|---|---|---|
+| `Eigen::SimplicialLLT<SpMat>` | symmetric positive definite | sparse Cholesky $LL^T$ |
+| `Eigen::SimplicialLDLT<SpMat>` | symmetric positive definite (also some indefinite) | $LDL^T$, no square roots; the usual choice for mass matrices |
+| `Eigen::SparseLU<SpMat>` | general square | needs `#include <Eigen/SparseLU>` |
+| `Eigen::ConjugateGradient<SpMat>` | SPD, very large | iterative, no factorization |
+
+`mechanical_sparse<Solver>(M, h)` in the header takes the solver class as a template parameter (default `SimplicialLDLT`).
+
+**Gap 5.** Assemble $M$ and $K$ with triplets (the loops over the elements and their nodes are prepared).
+**Gap 6.** The force $h(t, q, u) = -K q$ with the sparse $K$.
+
+The program then solves the same problem four times with `ode45`: `mechanical` (LU in every evaluation), `mechanical_constant` (Cholesky once), `mechanical_sparse` (sparse $LDL^T$ once, and sparse LU once),
 and times them with `<chrono>`.
 
 %% md
@@ -117,8 +157,9 @@ $$
 The motion is chaotic, so there is no closed-form solution, but the energy
 $E = \tfrac12 u^T M(q) u - (m_1 + m_2) g \ell_1 \cos\varphi_1 - m_2 g \ell_2 \cos\varphi_2$ is conserved: its drift measures the accuracy.
 
-**Gap 6.** The mass matrix $M(t, x) = \operatorname{diag}(\mathbf 1, M(q))$ of the first-order system.
-**Gap 7.** The right-hand side $(u, h(q, u))$.
+The function `mass(q)` is given; `mechanical(M, h)` does the rest.
+
+**Gap 7.** The generalized forces $h(q, u)$.
 
 %% md
 ✏️ **Open [`apps/double_pendulum.cpp`](../apps/double_pendulum.cpp) in the editor and fill in the gaps marked `TODO`.** Save the file (Ctrl+S).
@@ -137,13 +178,13 @@ ax.set_aspect("equal"); ax.legend(); plt.show()
 %% md
 ## 5. Questions
 
-1. Compare the three timings of the bar for $N_e = 40$ and $N_e = 160$. How do they scale with $n$?
+1. Compare the four timings of the bar for $N_e = 40$ and $N_e = 160$. How do they scale with $n$?
 2. The double pendulum's $M(q)$ is $2 \times 2$. Why is an LU decomposition in every evaluation fine here, and when would it not be?
 3. Change the initial angles of the double pendulum by $10^{-6}$. When do the two trajectories separate? What does this mean for a "reference solution"?
 
 %% md solution
 **Answers.**
 
-1. The number of steps is the same for all three (same `Rhs` mathematically). Dense LU costs $O(n^3)$ per evaluation, Cholesky-once $O(n^2)$, sparse $LDL^T$-once $O(n)$; for $N_e = 160$ the LU variant is by far the slowest, and the sparse variant the fastest. Exact timings depend on the machine.
+1. The number of steps is the same for all four (same `Rhs` mathematically). Dense LU costs $O(n^3)$ per evaluation, Cholesky-once $O(n^2)$, sparse $LDL^T$/LU-once $O(n)$ (tridiagonal: no fill-in); for $N_e = 160$ the dense LU variant is by far the slowest, and the sparse variants the fastest. Exact timings depend on the machine.
 2. Factorizing a $2 \times 2$ (or $4 \times 4$) matrix costs a few dozen flops, negligible against the evaluation of $h$. For large configuration-dependent $M(q)$ (flexible multibody systems) the factorization dominates; then exploit sparsity and structure, or reuse factorizations.
 3. After a few time units the trajectories differ completely (chaos: perturbations grow exponentially). Run it and look at the time where the angles differ by more than 0.1. A reference solution only makes sense on a short interval or for invariants such as the energy.

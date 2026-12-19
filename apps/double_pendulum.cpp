@@ -24,16 +24,13 @@ double energy(const Vec& x) {
 }
 
 int main() {
-    MassMatrix Mx = [](double, const Vec& x) -> Mat {
-        // TODO (gap 6)
-        return Mat::Identity(4, 4);
-    };
-    Rhs h = [](double, const Vec& x) -> Vec {
-        const double s = m2 * l1 * l2 * std::sin(x(0) - x(1));
-        Vec d(4);
-        // TODO (gap 7)
-        d.setZero();
-        return d;
+    MechMassMatrix M = [](double, const Vec& q) -> Mat { return mass(q); };
+    Force h = [](double, const Vec& q, const Vec& u) -> Vec {
+        const double s = m2 * l1 * l2 * std::sin(q(0) - q(1));
+        Vec f(2);
+        // TODO (gap 7): the generalized forces h(q, u)
+        f.setZero();
+        return f;
     };
     Vec x0(4);
     x0 << 2.0, 2.5, 0.0, 0.0;  // released from a high position: chaotic motion
@@ -41,7 +38,7 @@ int main() {
     for (double tol : {1e-6, 1e-8, 1e-10}) {
         Options opt;
         opt.rtol = opt.atol = tol;
-        const Solution sol = ode45(linearly_implicit(Mx, h), 0.0, 20.0, x0, opt);
+        const Solution sol = ode45(mechanical(M, h), 0.0, 20.0, x0, opt);
         double drift = 0.0;
         for (const Vec& x : sol.x) drift = std::max(drift, std::abs(energy(x) - energy(x0)));
         std::cout << "tol " << tol << ": " << sol.n_accepted << " steps, max energy drift " << drift << '\n';

@@ -22,7 +22,7 @@ int main() {
         return r;
     };
     // END SOLUTION
-    //S // TODO (gap 3): M(t) and h(t, x)
+    //S // TODO (gap 4): M(t) and h(t, x)
     //S MassMatrix M = [eta](double, const Vec&) -> Mat { return Mat::Identity(2, 2); };
     //S Rhs h = [eta](double, const Vec&) -> Vec { return Vec::Zero(2); };
     Vec x0(2);
