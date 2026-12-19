@@ -8,15 +8,14 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # --- Eigen 5.0.1 via FetchContent -------------------------------------------------
-# The version is chosen by the URL: to use another release, change both numbers in it.
+# GIT_TAG selects the release; GIT_SHALLOW downloads only that version, not the whole history.
 include(FetchContent)
 # The Codespaces container ships a copy of Eigen in $EIGEN_SOURCE_DIR: use it instead of downloading.
 if(DEFINED ENV{EIGEN_SOURCE_DIR} AND EXISTS "$ENV{EIGEN_SOURCE_DIR}")
-  set(FETCHCONTENT_SOURCE_DIR_EIGEN "$ENV{EIGEN_SOURCE_DIR}")
+  set(FETCHCONTENT_SOURCE_DIR_EIGEN3 "$ENV{EIGEN_SOURCE_DIR}")
 endif()
-FetchContent_Declare(eigen
-  URL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz)
-FetchContent_MakeAvailable(eigen)
+FetchContent_Declare(Eigen3 GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git GIT_TAG 5.0.1 GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(Eigen3)
 
 # --- our header-only solver library -------------------------------------------------
 add_library(rk INTERFACE)

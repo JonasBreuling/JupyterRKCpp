@@ -12,14 +12,13 @@ endif()
 # $EIGEN_SOURCE_DIR, which FetchContent uses instead of downloading.
 option(RK_USE_OFFLINE_EIGEN "Use the Eigen copy from $EIGEN_SOURCE_DIR if it exists" ON)
 if(RK_USE_OFFLINE_EIGEN AND DEFINED ENV{EIGEN_SOURCE_DIR} AND EXISTS "$ENV{EIGEN_SOURCE_DIR}")
-  set(FETCHCONTENT_SOURCE_DIR_EIGEN "$ENV{EIGEN_SOURCE_DIR}" CACHE PATH "" FORCE)
+  set(FETCHCONTENT_SOURCE_DIR_EIGEN3 "$ENV{EIGEN_SOURCE_DIR}" CACHE PATH "" FORCE)
   message(STATUS "Eigen: using offline copy $ENV{EIGEN_SOURCE_DIR}")
 endif()
 
 include(FetchContent)
-FetchContent_Declare(eigen
-  URL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz)
-FetchContent_MakeAvailable(eigen)
+FetchContent_Declare(Eigen3 GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git GIT_TAG 5.0.1 GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(Eigen3)
 
 # --- our program and a test -----------------------------------------------------
 add_executable(dry_run main.cpp)

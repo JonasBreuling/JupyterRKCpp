@@ -28,15 +28,15 @@ g++ -std=c++17 -O2 -I /path/to/eigen-5.0.1 apps/eigen_tour.cpp -I include -o eig
 Everybody on the team would need the same version in the same place. CMake's `FetchContent` automates exactly this.
 
 Eigen is a header-only C++ library: there is nothing to compile, the compiler only needs to find its headers.
-`FetchContent` downloads a fixed release when CMake configures the project and makes the CMake target `Eigen3::Eigen` available.
-The version is part of the URL: `.../archive/5.0.1/eigen-5.0.1.tar.gz` is Eigen 5.0.1; for another release you change both numbers.
+`FetchContent` downloads a fixed release from Eigen's git repository when CMake configures the project and makes the CMake target `Eigen3::Eigen` available.
+`GIT_TAG 5.0.1` selects the version; `GIT_SHALLOW TRUE` downloads only this version, not the whole history.
 Linking our own target against `Eigen3::Eigen` adds Eigen's include folder to every compile command.
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(eigen URL https://.../5.0.1/eigen-5.0.1.tar.gz)                 # what and where
-FetchContent_MakeAvailable(eigen)                                                    # download + add_subdirectory
-target_link_libraries(<our target> <PUBLIC|PRIVATE|INTERFACE> Eigen3::Eigen)         # use it
+FetchContent_Declare(Eigen3 GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git GIT_TAG 5.0.1 GIT_SHALLOW TRUE)  # what and where
+FetchContent_MakeAvailable(Eigen3)                                                                          # download + add_subdirectory
+target_link_libraries(<our target> <PUBLIC|PRIVATE|INTERFACE> Eigen3::Eigen)                                # use it
 ```
 
 Our solver will consist only of headers, too. A header-only library is an `INTERFACE` library in CMake:
@@ -48,7 +48,7 @@ At the end, the file creates one executable for every `apps/*.cpp` file, so new 
 
 <details><summary>Hint</summary>
 
-`FetchContent_MakeAvailable(eigen)` and `target_link_libraries(rk INTERFACE Eigen3::Eigen)`.
+`FetchContent_MakeAvailable(Eigen3)` and `target_link_libraries(rk INTERFACE Eigen3::Eigen)`.
 </details>
 
 %% md
